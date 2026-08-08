@@ -14,7 +14,7 @@ export function PdfTools({ executor }: { executor: Extract<ToolExecutorId, "pdf-
 }
 
 function FileRows({ files, onRemove }: { files: File[]; onRemove: (index: number) => void }) {
-  return <div className="drop-file-list">{files.map((file, index) => <div className="drop-file-row" key={`${file.name}-${file.lastModified}`}><strong>{index + 1}. {file.name}</strong><span>{Math.round(file.size / 1024)} KB</span><button aria-label={`移除 ${file.name}`} onClick={() => onRemove(index)} type="button"><Trash size={15} /></button></div>)}</div>;
+  return <div className="drop-file-list">{files.map((file, index) => <div className="drop-file-row" key={`${file.name}-${file.lastModified}-${index}`}><strong>{index + 1}. {file.name}</strong><span>{Math.round(file.size / 1024)} KB</span><button aria-label={`移除 ${file.name}`} onClick={() => onRemove(index)} type="button"><Trash size={15} /></button></div>)}</div>;
 }
 
 function PdfMerge() {
@@ -66,7 +66,7 @@ function PdfSplit() {
       setError("");
     } catch (cause) { setOutput(null); setError(cause instanceof Error ? `PDF 拆分失败：${cause.message}` : "PDF 拆分失败，请检查页码和文件。 "); }
   };
-  return <div className="tool-workspace-grid"><div className="tool-panel"><FilePicker accept="application/pdf,.pdf" label={file ? "重新选择 PDF" : "选择 PDF 文件"} onChange={(files) => { setFile(files[0] ?? null); setOutput(null); setError(""); }} />{file && <div className="file-info"><strong>{file.name}</strong><span>{Math.round(file.size / 1024)} KB</span></div>}<ToolLabel htmlFor="pdf-pages">提取页码</ToolLabel><input className="tool-input" id="pdf-pages" onChange={(event) => setPages(event.target.value)} placeholder="例如 1-3,5" value={pages} /><p>支持单页和范围，例如 1-3,5,8-10。</p><div className="tool-actions"><button className="primary-button" onClick={run} type="button">生成拆分文件</button></div>{error && <ToolError>{error}</ToolError>}</div><div className="tool-panel"><div className="result-box muted">{output ? "已生成选定页面，可以下载。" : "填写页码范围后生成新的 PDF。"}</div><div className="tool-actions"><DownloadButton blob={output} filename={file ? formatFileName(file.name, "split.pdf") : "split.pdf"} /></div></div></div>;
+  return <div className="tool-workspace-grid"><div className="tool-panel"><FilePicker accept="application/pdf,.pdf" label={file ? "重新选择 PDF" : "选择 PDF 文件"} onChange={(files) => { setFile(files[0] ?? null); setOutput(null); setError(""); }} />{file && <div className="file-info"><strong>{file.name}</strong><span>{Math.round(file.size / 1024)} KB</span></div>}<ToolLabel htmlFor="pdf-pages">提取页码</ToolLabel><input className="tool-input" id="pdf-pages" onChange={(event) => setPages(event.target.value)} placeholder="例如 1-3,5" value={pages} /><p>支持单页和范围，例如 1-3,5,8-10。</p><div className="tool-actions"><button className="primary-button" onClick={run} type="button">生成拆分文件</button></div>{error && <ToolError>{error}</ToolError>}</div><div className="tool-panel"><div className="result-box muted">{output ? "已生成选定页面，可以下载。" : "填写页码范围后生成新的 PDF。"}</div><div className="tool-actions"><DownloadButton blob={output} filename={file ? formatFileName(file.name, "split") : "split.pdf"} /></div></div></div>;
 }
 
 function useBlobUrl(blob: Blob | null) {
@@ -92,7 +92,7 @@ function PdfToImage() {
   const run = async () => {
     if (!file) { setError("请先选择一个 PDF 文件。 "); return; }
     try {
-      const pdfjs = await import("pdfjs-dist/legacy/build/pdf.mjs");
+      const pdfjs = await import("pdfjs-dist/webpack.mjs");
       const document = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
       if (page < 1 || page > document.numPages) throw new Error(`页码必须在 1 到 ${document.numPages} 之间。`);
       const pdfPage = await document.getPage(page);
@@ -108,5 +108,5 @@ function PdfToImage() {
       setOutput(blob); setError("");
     } catch (cause) { setOutput(null); setError(cause instanceof Error ? `PDF 转图片失败：${cause.message}` : "PDF 转图片失败，请确认文件有效。 "); }
   };
-  return <div className="tool-workspace-grid"><div className="tool-panel"><FilePicker accept="application/pdf,.pdf" label={file ? "重新选择 PDF" : "选择 PDF 文件"} onChange={(files) => { setFile(files[0] ?? null); setOutput(null); setError(""); }} />{file && <div className="file-info"><strong>{file.name}</strong><span>{Math.round(file.size / 1024)} KB</span></div>}<ToolLabel htmlFor="pdf-image-page">渲染页码</ToolLabel><input className="tool-input" id="pdf-image-page" min={1} onChange={(event) => setPage(Number(event.target.value))} type="number" value={page} /><div className="tool-actions"><button className="primary-button" onClick={run} type="button">转为 PNG</button></div>{error && <ToolError>{error}</ToolError>}</div><div className="tool-panel"><ToolLabel>图片结果</ToolLabel>{url ? <img alt="PDF 页面转出的 PNG 预览" src={url} style={{ display: "block", width: "100%", maxHeight: 360, objectFit: "contain", background: "#fff", borderRadius: 8 }} /> : <div className="result-box muted">选择 PDF 和页码后，PNG 预览会显示在这里。</div>}<div className="tool-actions"><DownloadButton blob={output} filename={file ? formatFileName(file.name, `page-${page}.png`) : `page-${page}.png`} /></div></div></div>;
+  return <div className="tool-workspace-grid"><div className="tool-panel"><FilePicker accept="application/pdf,.pdf" label={file ? "重新选择 PDF" : "选择 PDF 文件"} onChange={(files) => { setFile(files[0] ?? null); setOutput(null); setError(""); }} />{file && <div className="file-info"><strong>{file.name}</strong><span>{Math.round(file.size / 1024)} KB</span></div>}<ToolLabel htmlFor="pdf-image-page">渲染页码</ToolLabel><input className="tool-input" id="pdf-image-page" min={1} onChange={(event) => setPage(Number(event.target.value))} type="number" value={page} /><div className="tool-actions"><button className="primary-button" onClick={run} type="button">转为 PNG</button></div>{error && <ToolError>{error}</ToolError>}</div><div className="tool-panel"><ToolLabel>图片结果</ToolLabel>{url ? <img alt="PDF 页面转出的 PNG 预览" src={url} style={{ display: "block", width: "100%", maxHeight: 360, objectFit: "contain", background: "#fff", borderRadius: 8 }} /> : <div className="result-box muted">选择 PDF 和页码后，PNG 预览会显示在这里。</div>}<div className="tool-actions"><DownloadButton blob={output} filename={file ? formatFileName(file.name, `page-${page}`) + ".png" : `page-${page}.png`} /></div></div></div>;
 }
