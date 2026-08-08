@@ -2,7 +2,7 @@ import type { MetadataRoute } from "next";
 import { categories } from "@/data/categories";
 import { toolRegistry } from "@/lib/tool-registry";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://online-toolbox.vercel.app";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://online-toolbox-rosy.vercel.app";
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();
