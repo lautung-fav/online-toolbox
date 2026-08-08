@@ -192,8 +192,8 @@ export function HomeClient() {
           {query && <button aria-label="清空搜索" className="search-clear" onClick={() => setQuery("")} type="button"><X size={14} /></button>}
         </form>
         <div className="top-actions">
-          <button className="top-action" onClick={() => { setViewMode("favorites"); setActiveCategory("all"); }} type="button"><Star size={18} /> <span>收藏</span></button>
-          <button className="top-action" onClick={() => { setViewMode("recent"); setActiveCategory("all"); }} type="button"><ClockCounterClockwise size={18} /> <span>历史</span></button>
+          <button aria-label="查看收藏" className="top-action" onClick={() => { setViewMode("favorites"); setActiveCategory("all"); }} type="button"><Star size={18} /> <span>收藏</span></button>
+          <button aria-label="查看历史" className="top-action" onClick={() => { setViewMode("recent"); setActiveCategory("all"); }} type="button"><ClockCounterClockwise size={18} /> <span>历史</span></button>
           <button aria-label="切换主题" className="top-action" onClick={() => setDarkMode((value) => !value)} type="button">{darkMode ? <Moon size={18} /> : <Sun size={18} />} <span>主题</span></button>
           <button aria-label="账户菜单（无需登录）" className="avatar-button" onClick={() => showToast("这是一个无需登录的本地工具箱")} type="button">A</button>
         </div>
@@ -205,13 +205,13 @@ export function HomeClient() {
             <span className="nav-eyebrow">快速</span>
             {categoryItems.map((item) => {
               const active = viewMode === "all" && activeCategory === item.id;
-              return <button aria-current={active ? "page" : undefined} className={`sidebar-item ${active ? "is-active" : ""}`} key={item.id} onClick={() => selectCategory(item.id)} type="button"><ToolIcon icon={item.icon} size={19} weight={active ? "fill" : "regular"} /><span>{item.label}</span><span className="sidebar-count">{item.count}</span></button>;
+              return <button aria-current={active ? "page" : undefined} aria-label={item.label} className={`sidebar-item ${active ? "is-active" : ""}`} key={item.id} onClick={() => selectCategory(item.id)} type="button"><ToolIcon icon={item.icon} size={19} weight={active ? "fill" : "regular"} /><span>{item.label}</span><span className="sidebar-count">{item.count}</span></button>;
             })}
             <div className="sidebar-separator" />
-            <button className={`sidebar-item ${viewMode === "favorites" ? "is-active" : ""}`} onClick={() => { setViewMode("favorites"); setActiveCategory("all"); }} type="button"><Star size={19} weight={viewMode === "favorites" ? "fill" : "regular"} /><span>我的收藏</span><span className="sidebar-count">{favoriteIds.length}</span></button>
-            <button className={`sidebar-item ${viewMode === "recent" ? "is-active" : ""}`} onClick={() => { setViewMode("recent"); setActiveCategory("all"); }} type="button"><Clock size={19} weight={viewMode === "recent" ? "fill" : "regular"} /><span>最近使用</span></button>
+            <button aria-label="我的收藏" className={`sidebar-item ${viewMode === "favorites" ? "is-active" : ""}`} onClick={() => { setViewMode("favorites"); setActiveCategory("all"); }} type="button"><Star size={19} weight={viewMode === "favorites" ? "fill" : "regular"} /><span>我的收藏</span><span className="sidebar-count">{favoriteIds.length}</span></button>
+            <button aria-label="最近使用" className={`sidebar-item ${viewMode === "recent" ? "is-active" : ""}`} onClick={() => { setViewMode("recent"); setActiveCategory("all"); }} type="button"><Clock size={19} weight={viewMode === "recent" ? "fill" : "regular"} /><span>最近使用</span></button>
           </nav>
-          <button className="sidebar-theme" onClick={() => setDarkMode((value) => !value)} type="button">{darkMode ? <Moon size={18} /> : <Sun size={18} />}<span>{darkMode ? "深色模式" : "浅色模式"}</span><ArrowRight size={15} /></button>
+          <button aria-label="切换主题" className="sidebar-theme" onClick={() => setDarkMode((value) => !value)} type="button">{darkMode ? <Moon size={18} /> : <Sun size={18} />}<span>{darkMode ? "深色模式" : "浅色模式"}</span><ArrowRight size={15} /></button>
         </aside>
 
         <main className="main-content">

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  addDays,
   calculateBmi,
   calculatePercentage,
   compactJson,
@@ -37,6 +38,9 @@ describe("local tool utilities", () => {
     expect(calculatePercentage(240, 15)).toBe(36);
     expect(calculateBmi(68, 175)).toBeCloseTo(22.204, 2);
     expect(differenceInDays("2026-08-01", "2026-08-09")).toBe(8);
+    expect(addDays("2026-08-01", 8)).toBe("2026-08-09");
+    expect(addDays("2026-08-01", -1)).toBe("2026-07-31");
+    expect(Number.isNaN(differenceInDays("2026-02-30", "2026-03-01"))).toBe(true);
     expect(timestampToIso(0, "seconds")).toBe("1970-01-01T00:00:00.000Z");
   });
 });
