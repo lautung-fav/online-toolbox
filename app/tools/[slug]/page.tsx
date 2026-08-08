@@ -22,6 +22,7 @@ export async function generateMetadata({ params }: ToolRouteProps): Promise<Meta
       title: tool.seoTitle,
       description: tool.seoDescription,
       type: "website",
+      url: `/tools/${tool.slug}`,
     },
   };
 }

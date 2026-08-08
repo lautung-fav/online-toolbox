@@ -18,6 +18,12 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
     title: category.label,
     description: `${category.description}，工具均在浏览器本地处理。`,
     alternates: { canonical: `/category/${category.id}` },
+    openGraph: {
+      title: category.label,
+      description: `${category.description}，工具均在浏览器本地处理。`,
+      type: "website",
+      url: `/category/${category.id}`,
+    },
   };
 }
 

@@ -6,6 +6,12 @@ export const metadata: Metadata = {
   title: "搜索工具",
   description: "搜索工具名称、分类和关键词，快速找到适合当前任务的工具。",
   alternates: { canonical: "/search" },
+  openGraph: {
+    title: "搜索工具",
+    description: "搜索工具名称、分类和关键词，快速找到适合当前任务的工具。",
+    type: "website",
+    url: "/search",
+  },
 };
 
 type SearchPageProps = { searchParams: Promise<{ q?: string | string[] }> };
