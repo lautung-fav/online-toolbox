@@ -1,0 +1,17 @@
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+*.log
+.env*
+!.env.example
+.vercel/
+playwright-report/
+test-results/
+
+# Preserve the checked-in visual handoff while excluding generated Vite output.
+prototype/node_modules/
+prototype/dist/
+prototype/preview*.log
