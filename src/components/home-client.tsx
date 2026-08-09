@@ -21,6 +21,7 @@ import {
 } from "@phosphor-icons/react";
 import { categories } from "@/data/categories";
 import type { ToolDefinition } from "@/data/types";
+import { isSearchShortcut } from "@/lib/keyboard";
 import { toolRegistry } from "@/lib/tool-registry";
 import { toggleId } from "@/lib/tool-utils";
 import { ToolIcon } from "./icon";
@@ -100,17 +101,19 @@ export function HomeClient() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+      if (isSearchShortcut(event)) {
         event.preventDefault();
+        event.stopPropagation();
         searchRef.current?.focus();
+        return;
       }
       if (event.key === "Escape" && document.activeElement === searchRef.current) {
         setQuery("");
         searchRef.current?.blur();
       }
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
   }, []);
 
   useEffect(() => {
@@ -179,8 +182,8 @@ export function HomeClient() {
         </Link>
         <form className="search-bar" onSubmit={submitSearch} role="search">
           <MagnifyingGlass aria-hidden="true" size={19} />
-          <input aria-label="搜索工具" onChange={(event) => setQuery(event.target.value)} placeholder="快速启动：搜索工具（如：图片压缩、PDF 合并）" ref={searchRef} value={query} />
-          <kbd className="search-shortcut">⌘K</kbd>
+          <input aria-keyshortcuts="Control+K Meta+K" aria-label="搜索工具" onChange={(event) => setQuery(event.target.value)} placeholder="快速启动：搜索工具（如：图片压缩、PDF 合并）" ref={searchRef} value={query} />
+          <kbd className="search-shortcut">Ctrl K</kbd>
           {query && <button aria-label="清空搜索" className="search-clear" onClick={() => setQuery("")} type="button"><X size={14} /></button>}
         </form>
         <div className="top-actions">
