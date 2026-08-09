@@ -10,6 +10,7 @@ import {
   encodeBase64,
   formatJson,
   timestampToIso,
+  toggleId,
 } from "./tool-utils";
 
 describe("local tool utilities", () => {
@@ -42,5 +43,12 @@ describe("local tool utilities", () => {
     expect(addDays("2026-08-01", -1)).toBe("2026-07-31");
     expect(Number.isNaN(differenceInDays("2026-02-30", "2026-03-01"))).toBe(true);
     expect(timestampToIso(0, "seconds")).toBe("1970-01-01T00:00:00.000Z");
+  });
+
+  it("toggles a tool ID without mutating the source collection", () => {
+    const ids = ["json-formatter"];
+    expect(toggleId(ids, "image-resize")).toEqual(["json-formatter", "image-resize"]);
+    expect(toggleId(ids, "json-formatter")).toEqual([]);
+    expect(ids).toEqual(["json-formatter"]);
   });
 });

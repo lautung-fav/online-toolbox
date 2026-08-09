@@ -52,6 +52,10 @@ export function formatBytes(bytes: number): string {
   return `${(bytes / 1024 ** 3).toFixed(1)} GB`;
 }
 
+export function toggleId(ids: readonly string[], id: string): string[] {
+  return ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
+}
+
 export function calculatePercentage(base: number, percentage: number): number {
   return (base * percentage) / 100;
 }

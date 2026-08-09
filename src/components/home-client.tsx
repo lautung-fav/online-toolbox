@@ -22,19 +22,12 @@ import {
 import { categories } from "@/data/categories";
 import type { ToolDefinition } from "@/data/types";
 import { toolRegistry } from "@/lib/tool-registry";
+import { toggleId } from "@/lib/tool-utils";
 import { ToolIcon } from "./icon";
 
-const defaultFavoriteIds = [
-  "image-compress",
-  "pdf-merge",
-  "image-convert",
-  "word-count",
-  "json-formatter",
-  "timestamp-converter",
-  "uuid-generator",
-  "percentage",
-];
+const defaultFavoriteIds: string[] = [];
 const defaultRecentIds = ["image-compress", "json-formatter", "pdf-merge", "timestamp-converter"];
+const favoritesStorageKey = "toolbox:favorites:v2";
 
 function IconBox({ icon, color, size = 22 }: Pick<ToolDefinition, "icon" | "color"> & { size?: number }) {
   return <span className="icon-box" style={{ "--icon-color": color } as React.CSSProperties}><ToolIcon color={color} icon={icon} size={size} /></span>;
@@ -62,6 +55,7 @@ function ToolCard({
       {compact && (
         <button
           aria-label={isFavorite ? `取消收藏 ${tool.title}` : `收藏 ${tool.title}`}
+          aria-pressed={isFavorite}
           className={`favorite-toggle ${isFavorite ? "is-favorite" : ""}`}
           onClick={() => onToggleFavorite(tool.id)}
           type="button"
@@ -91,7 +85,7 @@ export function HomeClient() {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
-        const storedFavorites = JSON.parse(localStorage.getItem("toolbox:favorites") ?? "null");
+        const storedFavorites = JSON.parse(localStorage.getItem(favoritesStorageKey) ?? "null");
         const storedRecent = JSON.parse(localStorage.getItem("toolbox:recent") ?? "null");
         const storedTheme = localStorage.getItem("toolbox:theme");
         if (Array.isArray(storedFavorites)) setFavoriteIds(storedFavorites.filter((id): id is string => typeof id === "string"));
@@ -128,7 +122,7 @@ export function HomeClient() {
 
   useEffect(() => {
     if (!hydrated) return;
-    localStorage.setItem("toolbox:favorites", JSON.stringify(favoriteIds));
+    localStorage.setItem(favoritesStorageKey, JSON.stringify(favoriteIds));
     localStorage.setItem("toolbox:recent", JSON.stringify(recentIds));
     localStorage.setItem("toolbox:theme", darkMode ? "dark" : "light");
   }, [darkMode, favoriteIds, hydrated, recentIds]);
@@ -164,7 +158,7 @@ export function HomeClient() {
   const toggleFavorite = (id: string) => {
     const tool = toolById.get(id);
     const wasFavorite = favoriteIds.includes(id);
-    setFavoriteIds((current) => wasFavorite ? current.filter((item) => item !== id) : [...current, id]);
+    setFavoriteIds((current) => toggleId(current, id));
     showToast(wasFavorite ? `已取消收藏「${tool?.title ?? "工具"}」` : `已收藏「${tool?.title ?? "工具"}」`);
   };
   const selectCategory = (category: "all" | ToolDefinition["category"]) => {
@@ -230,7 +224,32 @@ export function HomeClient() {
               <div aria-label="工具分类筛选" className="category-tabs" role="tablist">
                 {categoryItems.map((item) => <button aria-selected={viewMode === "all" && activeCategory === item.id} className={`category-tab ${viewMode === "all" && activeCategory === item.id ? "is-active" : ""}`} key={item.id} onClick={() => selectCategory(item.id)} role="tab" type="button">{item.label}</button>)}
               </div>
-              {visibleTools.length > 0 ? <div className="tool-list">{visibleTools.map((tool) => <Link className="tool-row" href={`/tools/${tool.slug}`} key={tool.id} onClick={() => openTool(tool)}><IconBox color={tool.color} icon={tool.icon} size={22} /><span className="tool-row-copy"><strong>{tool.title}</strong><span>{tool.description}</span></span><span className="tool-row-category">{tool.categoryLabel}</span><span className="tool-row-open">打开 <ArrowRight size={15} weight="bold" /></span></Link>)}</div> : <div className="empty-state"><MagnifyingGlass size={28} /><strong>没有找到匹配的工具</strong><span>试试其他关键词，或者清除当前筛选条件</span><button onClick={() => { setQuery(""); setActiveCategory("all"); setViewMode("all"); }} type="button">清除筛选</button></div>}
+              {visibleTools.length > 0 ? (
+                <div className="tool-list">
+                  {visibleTools.map((tool) => {
+                    const isFavorite = favoriteIds.includes(tool.id);
+                    return (
+                      <div className="tool-row" key={tool.id}>
+                        <Link className="tool-row-main" href={`/tools/${tool.slug}`} onClick={() => openTool(tool)}>
+                          <IconBox color={tool.color} icon={tool.icon} size={22} />
+                          <span className="tool-row-copy"><strong>{tool.title}</strong><span>{tool.description}</span></span>
+                          <span className="tool-row-category">{tool.categoryLabel}</span>
+                          <span className="tool-row-open">打开 <ArrowRight size={15} weight="bold" /></span>
+                        </Link>
+                        <button
+                          aria-label={isFavorite ? `取消收藏 ${tool.title}` : `收藏 ${tool.title}`}
+                          aria-pressed={isFavorite}
+                          className={`favorite-toggle tool-row-favorite ${isFavorite ? "is-favorite" : ""}`}
+                          onClick={() => toggleFavorite(tool.id)}
+                          type="button"
+                        >
+                          <Star size={16} weight={isFavorite ? "fill" : "regular"} />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : <div className="empty-state"><MagnifyingGlass size={28} /><strong>{viewMode === "favorites" ? "还没有收藏工具" : "没有找到匹配的工具"}</strong><span>{viewMode === "favorites" ? "点击工具右侧的星标即可添加收藏。" : "试试其他关键词，或者清除当前筛选条件"}</span><button onClick={() => { setQuery(""); setActiveCategory("all"); setViewMode("all"); }} type="button">{viewMode === "favorites" ? "浏览全部工具" : "清除筛选"}</button></div>}
               {!query && activeCategory === "all" && viewMode === "all" && filteredTools.length > 8 && <button className="show-all-button" onClick={() => setShowAll((value) => !value)} type="button">{showAll ? "收起工具" : `查看全部 ${toolItems.length} 个工具`} <CaretDown className={showAll ? "rotate-180" : ""} size={16} /></button>}
             </section>
 
