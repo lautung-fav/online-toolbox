@@ -59,8 +59,8 @@ export function validateToolRegistry(registry: ToolRegistry = toolRegistry): str
   }
 
   for (const category of categories) {
-    if (registry.categoryCount(category.id) !== 3) {
-      errors.push(`分类 ${category.id} 应有 3 个工具，实际为 ${registry.categoryCount(category.id)}`);
+    if (registry.categoryCount(category.id) === 0) {
+      errors.push(`分类没有工具: ${category.id}`);
     }
   }
 

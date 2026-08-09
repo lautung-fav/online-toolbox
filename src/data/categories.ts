@@ -8,11 +8,16 @@ export interface CategoryDefinition {
 }
 
 export const categories: readonly CategoryDefinition[] = [
-  { id: "text", label: "文本工具", description: "整理、转换和统计文本内容", icon: "text" },
-  { id: "image", label: "图片处理", description: "在浏览器中处理图片文件", icon: "image" },
-  { id: "developer", label: "开发辅助", description: "面向开发者的常用小工具", icon: "code" },
-  { id: "pdf", label: "PDF 工具", description: "合并、拆分和预览 PDF 文件", icon: "pdf" },
-  { id: "life", label: "生活计算", description: "快速完成日常计算和日期换算", icon: "calculator" },
+  { id: "nav", label: "导航资源", description: "开发、网络和资料查询速查工具", icon: "all" },
+  { id: "pdf", label: "PDF 工具", description: "在浏览器本地合并、拆分和处理 PDF 文件", icon: "pdf" },
+  { id: "image", label: "图片", description: "在浏览器本地压缩、转换和编辑图片", icon: "image" },
+  { id: "media", label: "音频/视频", description: "在浏览器本地处理音频、视频和字幕", icon: "arrows" },
+  { id: "dev", label: "文本与开发", description: "文本处理、数据格式和开发辅助工具", icon: "code" },
+  { id: "chinese", label: "中文语言", description: "汉字、拼音、称谓和中文学习工具", icon: "text" },
+  { id: "life", label: "生活与杂务", description: "日常计算、效率、打印和生活查询工具", icon: "calculator" },
+  { id: "finance", label: "财务与计算", description: "贷款、税费、投资和消费测算工具", icon: "percent" },
+  { id: "css", label: "CSS 生成器", description: "可视化生成常用 CSS 代码和效果", icon: "brackets" },
+  { id: "puzzle", label: "益智游戏", description: "可在浏览器本地玩的训练和益智工具", icon: "all" },
 ];
 
 export function getCategory(categoryId: CategoryId) {

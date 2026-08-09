@@ -4,7 +4,7 @@
 
 This repository contains the Chinese online-toolbox MVP. The production app is the Next.js App Router application at the repository root. `prototype/` is the accepted visual and interaction handoff; keep it available for comparison and do not treat its demo catalog as production data.
 
-The MVP includes home, category, search, and tool-detail pages plus theme switching. The catalog contains exactly 15 independent tools across text, image, developer, PDF, and everyday-calculation categories. Tools process user text and files in the browser only. Do not add login, a database, a CMS, a business API, analytics payloads containing user input, or a silent upload fallback.
+The app includes home, category, search, and tool-detail pages plus theme switching. The catalog mirrors a 225-tool, 10-category public directory snapshot; `ToolDefinition.coverage` must distinguish full, partial, and catalog-only execution instead of overstating support. Tools process user text and files in the browser only. Do not add login, a database, a CMS, a business API, analytics payloads containing user input, or a silent upload fallback.
 
 ## Architecture rules
 

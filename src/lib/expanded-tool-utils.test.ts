@@ -1,0 +1,123 @@
+import { describe, expect, it } from "vitest";
+import {
+  DEFAULT_SNOWFLAKE_EPOCH,
+  bytesToBase64,
+  chmodInfo,
+  convertCase,
+  countExpandedText,
+  dateToTimestamp,
+  decodeBase64Text,
+  decodeJwt,
+  decodeMorse,
+  decodeSnowflake,
+  decodeUnicodeEscapes,
+  deduplicateLines,
+  diffJsonValues,
+  encodeBase64Text,
+  encodeMorse,
+  encodeUnicodeEscapes,
+  formatChmodSymbolic,
+  formatJsonText,
+  formatNdjsonText,
+  generateMockData,
+  generateUuidV4,
+  hashText,
+  jsonToSchema,
+  lookupHttpStatus,
+  parseChmodMode,
+  parseDelimitedText,
+  parseJson,
+  parseNdjson,
+  parseUrlReference,
+  renderAsciiTable,
+  runRegexPro,
+  schemaToTypeScript,
+  searchHttpReference,
+  testRegex,
+  timestampToDetails,
+  transformUrlText,
+} from "./expanded-tool-utils";
+
+describe("expanded local tool utilities", () => {
+  it("formats JSON, reports NDJSON line errors, and finds nested diffs", () => {
+    expect(formatJsonText('{"name":"工具箱","items":[1,2]}')).toContain("\n  \"name\": \"工具箱\"");
+    expect(formatJsonText('{ "enabled": true }', true)).toBe('{"enabled":true}');
+    expect(parseNdjson('{"id":1}\n\n{"id":2}')).toHaveLength(2);
+    expect(formatNdjsonText('{"id":1}\n{"id":2}')).toBe('{\n  "id": 1\n}\n{\n  "id": 2\n}');
+    expect(() => parseNdjson('{"id":1}\n{broken}')).toThrow(/第 2 行/u);
+    expect(diffJsonValues({ user: { name: "old" }, items: [1] }, { user: { name: "new" }, items: [1, 2] })).toEqual([
+      { path: "$.user.name", kind: "changed", left: "old", right: "new" },
+      { path: "$.items[1]", kind: "added", right: 2 },
+    ]);
+    expect(() => parseJson('{"broken":}')).toThrow(/第 1 行/u);
+  });
+
+  it("generates a JSON Schema and TypeScript from local input", () => {
+    const schema = JSON.parse(jsonToSchema('{"name":"Ada","age":37,"tags":["dev"]}')) as Record<string, unknown>;
+    expect(schema.type).toBe("object");
+    expect((schema.properties as Record<string, unknown>).age).toEqual({ type: "integer" });
+    const types = schemaToTypeScript(JSON.stringify({ type: "object", properties: { name: { type: "string" }, tags: { type: "array", items: { type: "string" } } }, required: ["name"] }));
+    expect(types).toContain("export interface Root");
+    expect(types).toContain("name: string;");
+    expect(types).toContain("tags?: Array<string>;");
+  });
+
+  it("handles URL, Unicode, text statistics, deduplication, Morse, and case conversion", () => {
+    expect(transformUrlText("hello world?x=1", "encode-component")).toBe("hello%20world%3Fx%3D1");
+    expect(transformUrlText("hello%20world", "decode-component")).toBe("hello world");
+    expect(parseUrlReference("https://user:pass@example.com:8443/a?x=1&x=2#top")).toMatchObject({ protocol: "https:", host: "example.com:8443", pathname: "/a", query: { x: ["1", "2"] }, isRelative: false });
+    expect(parseUrlReference("/docs/index.html")).toMatchObject({ pathname: "/docs/index.html", isRelative: true, origin: "", protocol: "", host: "" });
+    expect(encodeUnicodeEscapes("你好🙂")).toBe("\\u4f60\\u597d\\ud83d\\ude42");
+    expect(decodeUnicodeEscapes("\\u4f60\\u597d\\u{1F642}")).toBe("你好🙂");
+    expect(countExpandedText("你好 world\n\n第二行")).toMatchObject({ characters: 13, nonWhitespace: 10, chineseCharacters: 5, words: 3, lines: 3, paragraphs: 2 });
+    expect(deduplicateLines("A\n a \n\nb\nA", { trim: true, ignoreCase: true, dropEmpty: true })).toEqual({ text: "A\nb", total: 5, kept: 2, removed: 3 });
+    expect(deduplicateLines("", { trim: true, ignoreCase: false, dropEmpty: true })).toEqual({ text: "", total: 0, kept: 0, removed: 0 });
+    expect(encodeMorse("SOS!")).toEqual({ value: "... --- ... -.-.--", unsupported: [] });
+    expect(decodeMorse("... --- ... / .-" )).toEqual({ value: "SOS A", unsupported: [] });
+    expect(convertCase("hello world_value", "pascal")).toBe("HelloWorldValue");
+    expect(convertCase("helloWorld", "snake")).toBe("hello_world");
+  });
+
+  it("uses browser-standard encoding, hashing, UUIDs, JWT decoding, and regex execution", async () => {
+    const encoded = encodeBase64Text("工具箱 · local");
+    expect(decodeBase64Text(encoded)).toBe("工具箱 · local");
+    expect(bytesToBase64(new Uint8Array([0, 255, 1]))).toBe("AP8B");
+    expect(await hashText("abc", "SHA-256")).toBe("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    expect(generateUuidV4(3)).toHaveLength(3);
+    expect(generateUuidV4(1)[0]).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/iu);
+
+    const jwtPart = (value: unknown) => encodeBase64Text(JSON.stringify(value)).replace(/=+$/u, "").replace(/\+/gu, "-").replace(/\//gu, "_");
+    const decoded = decodeJwt(`${jwtPart({ alg: "none", typ: "JWT" })}.${jwtPart({ sub: "local", exp: 4102444800 })}.signature`);
+    expect(decoded.header).toEqual({ alg: "none", typ: "JWT" });
+    expect(decoded.payload).toEqual({ sub: "local", exp: 4102444800 });
+    expect(decoded.isExpired).toBe(false);
+
+    expect(testRegex("(工具)(箱)", "", "工具箱工具箱")).toMatchObject({ flags: "g", matches: [{ value: "工具箱", index: 0, captures: ["工具", "箱"] }, { index: 3 }] });
+    expect(runRegexPro("\\d+", "g", "a12 b3", "[$&]").replaced).toBe("a[12] b[3]");
+  });
+
+  it("converts timestamps, mock schemas, delimited text, and ASCII tables", () => {
+    expect(timestampToDetails(0, "seconds")).toMatchObject({ iso: "1970-01-01T00:00:00.000Z", milliseconds: 0 });
+    expect(dateToTimestamp("1970-01-01T00:00:00.000Z", "seconds")).toBe(0);
+    const mock = generateMockData(JSON.stringify({ type: "object", properties: { id: { type: "integer", minimum: 1, maximum: 1 }, email: { type: "string", format: "email" }, active: { type: "boolean" } } }), 2, () => 0.75);
+    expect(mock).toHaveLength(2);
+    expect(mock[0]).toMatchObject({ id: 1, email: "user7500@example.com", active: true });
+    expect(parseDelimitedText('name,\"note, with comma\"\nAda,ok')).toEqual([["name", "note, with comma"], ["Ada", "ok"]]);
+    expect(renderAsciiTable([["Name", "Age"], ["Ada", "37"]])).toBe("+------+-----+\n| Name | Age |\n+======+=====+\n| Ada  | 37  |\n+------+-----+");
+  });
+
+  it("round-trips chmod, decodes Snowflake fields, and searches HTTP references", () => {
+    expect(parseChmodMode("755")).toBe(0o755);
+    expect(formatChmodSymbolic(0o755)).toBe("rwxr-xr-x");
+    expect(parseChmodMode("rwxr-xr-x")).toBe(0o755);
+    expect(chmodInfo("4755")).toMatchObject({ octal: "4755", symbolic: "rwsr-xr-x", special: "4" });
+    expect(chmodInfo("1755").symbolic).toBe("rwxr-xr-t");
+
+    const timestampPart = BigInt(123456789);
+    const snowflakeId = ((timestampPart << BigInt(22)) | (BigInt(7) << BigInt(17)) | (BigInt(12) << BigInt(12)) | BigInt(99)).toString();
+    expect(decodeSnowflake(snowflakeId, DEFAULT_SNOWFLAKE_EPOCH)).toMatchObject({ datacenterId: 7, workerId: 12, sequence: 99, rawTimestamp: "123456789" });
+    expect(lookupHttpStatus(404)?.phrase).toBe("Not Found");
+    expect(searchHttpReference("429").statuses[0].description).toContain("频率");
+    expect(searchHttpReference("GET").methods[0]).toMatchObject({ method: "GET", safe: true });
+  });
+});

@@ -28,7 +28,7 @@ import { ToolIcon } from "./icon";
 import { useTheme } from "./theme-provider";
 
 const defaultFavoriteIds: string[] = [];
-const defaultRecentIds = ["image-compress", "json-formatter", "pdf-merge", "timestamp-converter"];
+const defaultRecentIds = ["image-compress", "json", "pdf-merge", "timestamp"];
 const favoritesStorageKey = "toolbox:favorites:v2";
 
 function IconBox({ icon, color, size = 22 }: Pick<ToolDefinition, "icon" | "color"> & { size?: number }) {
@@ -147,7 +147,7 @@ export function HomeClient() {
       return matchesCategory && matchesView && matchesQuery;
     });
   }, [activeCategory, favoriteIds, query, recentIds, toolItems, viewMode]);
-  const recommendationTools = ["image-convert", "base64", "percentage", "regex-tester", "bmi"].map((id) => toolById.get(id)).filter((tool): tool is ToolDefinition => Boolean(tool));
+  const recommendationTools = ["image-convert", "base64", "calculator", "regex", "bmi"].map((id) => toolById.get(id)).filter((tool): tool is ToolDefinition => Boolean(tool));
   const rotatedRecommendations = recommendationTools.map((_, index) => recommendationTools[(index + recommendationOffset) % recommendationTools.length]);
   const visibleTools = showAll || query || activeCategory !== "all" || viewMode !== "all" ? filteredTools : filteredTools.slice(0, 8);
   const activeLabel = viewMode === "favorites" ? "我的收藏" : viewMode === "recent" ? "最近使用" : activeCategory === "all" ? "全部工具" : categories.find((category) => category.id === activeCategory)?.label;
@@ -259,7 +259,7 @@ export function HomeClient() {
             </aside>
           </div>
 
-          <section aria-labelledby="new-heading" className="new-section"><div className="panel-header"><h2 id="new-heading">首批上线</h2><Link className="refresh-button" href="/search">查看工具目录 <ArrowRight size={14} /></Link></div><div className="new-grid">{["date-calculator", "pdf-split", "regex-tester", "image-resize"].map((id) => { const tool = toolById.get(id); return tool ? <Link className="new-card" href={`/tools/${tool.slug}`} key={tool.id} onClick={() => openTool(tool)}><IconBox color={tool.color} icon={tool.icon} size={22} /><span><strong>{tool.title}</strong><em>{tool.description}</em></span></Link> : null; })}</div></section>
+          <section aria-labelledby="new-heading" className="new-section"><div className="panel-header"><h2 id="new-heading">工具精选</h2><Link className="refresh-button" href="/search">查看工具目录 <ArrowRight size={14} /></Link></div><div className="new-grid">{["time-calc", "pdf-split", "regex", "image-convert"].map((id) => { const tool = toolById.get(id); return tool ? <Link className="new-card" href={`/tools/${tool.slug}`} key={tool.id} onClick={() => openTool(tool)}><IconBox color={tool.color} icon={tool.icon} size={22} /><span><strong>{tool.title}</strong><em>{tool.description}</em></span></Link> : null; })}</div></section>
           <footer className="footer-note"><ShieldCheck size={15} /> 浏览器本地处理 · 无需登录 · 不上传原始文本和文件</footer>
         </main>
       </div>

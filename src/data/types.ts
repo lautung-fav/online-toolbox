@@ -1,6 +1,19 @@
-export const categoryIds = ["text", "image", "developer", "pdf", "life"] as const;
+export const categoryIds = [
+  "nav",
+  "pdf",
+  "image",
+  "media",
+  "dev",
+  "chinese",
+  "life",
+  "finance",
+  "css",
+  "puzzle",
+] as const;
 
-export type CategoryId = (typeof categoryIds)[number];
+// The registry is deliberately open-ended: the catalog is data-driven and may
+// add a category without requiring every client component to be rewritten.
+export type CategoryId = string;
 
 export type IconKey =
   | "all"
@@ -20,7 +33,10 @@ export type IconKey =
   | "arrow-right"
   | "shield";
 
-export type ToolExecutorId =
+// Executors are stable identifiers, not React component references. Keeping
+// this type open allows catalog-only entries and independently shipped tool
+// modules to coexist during the staged expansion of the toolbox.
+type KnownToolExecutorId =
   | "json-formatter"
   | "base64"
   | "word-count"
@@ -36,6 +52,8 @@ export type ToolExecutorId =
   | "percentage"
   | "bmi"
   | "date-calculator";
+
+export type ToolExecutorId = KnownToolExecutorId | (string & {});
 
 export interface ToolDefinition {
   id: string;
@@ -54,4 +72,5 @@ export interface ToolDefinition {
   seoTitle: string;
   seoDescription: string;
   featured?: boolean;
+  coverage?: "full" | "partial" | "catalog-only";
 }
