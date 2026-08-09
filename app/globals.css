@@ -39,7 +39,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .top-actions { justify-content: flex-end; gap: 19px; color: var(--text-soft); }
 .top-action { gap: 7px; padding: 5px 0; color: inherit; background: transparent; cursor: pointer; font-size: 14px; white-space: nowrap; }
 .top-action:hover, .refresh-button:hover, .text-button:hover, .show-all-button:hover { color: var(--blue); }
-.avatar-button { width: 32px; height: 32px; margin-left: 2px; color: #1d64e9; background: #edf3ff; border-radius: 50%; cursor: pointer; font-weight: 700; }
 .workspace { display: flex; flex: 1 1 auto; min-height: 0; align-items: stretch; overflow: hidden; }
 .sidebar { width: 240px; min-width: 240px; min-height: 0; flex: 0 0 240px; padding: 22px 13px 18px; position: static; align-self: stretch; display: flex; flex-direction: column; justify-content: space-between; background: var(--surface); border-right: 1px solid var(--line); }
 .sidebar-nav { display: flex; flex-direction: column; gap: 4px; }

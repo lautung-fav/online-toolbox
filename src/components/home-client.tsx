@@ -187,7 +187,6 @@ export function HomeClient() {
           <button aria-label="查看收藏" className="top-action" onClick={() => { setViewMode("favorites"); setActiveCategory("all"); }} type="button"><Star size={18} /> <span>收藏</span></button>
           <button aria-label="查看历史" className="top-action" onClick={() => { setViewMode("recent"); setActiveCategory("all"); }} type="button"><ClockCounterClockwise size={18} /> <span>历史</span></button>
           <button aria-label="切换主题" className="top-action" onClick={toggleTheme} type="button">{darkMode ? <Moon size={18} /> : <Sun size={18} />} <span>主题</span></button>
-          <button aria-label="账户菜单（无需登录）" className="avatar-button" onClick={() => showToast("这是一个无需登录的本地工具箱")} type="button">A</button>
         </div>
       </header>
 
