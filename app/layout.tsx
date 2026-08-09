@@ -1,4 +1,6 @@
 import type { Metadata, Viewport } from "next";
+import { ThemeProvider } from "@/components/theme-provider";
+import { themeStorageKey } from "@/lib/theme";
 import "./globals.css";
 
 const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://online-toolbox-rosy.vercel.app";
@@ -28,6 +30,8 @@ export const viewport: Viewport = {
   themeColor: "#1266f5",
 };
 
+const themeInitScript = `(function(){try{var t=localStorage.getItem(${JSON.stringify(themeStorageKey)});if(t==="dark")document.documentElement.setAttribute("data-theme","dark")}catch(e){}})()`;
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="zh-CN"><body>{children}</body></html>;
+  return <html data-scroll-behavior="smooth" data-theme="light" lang="zh-CN" suppressHydrationWarning><head><script dangerouslySetInnerHTML={{ __html: themeInitScript }} id="theme-init" /></head><body><ThemeProvider>{children}</ThemeProvider></body></html>;
 }

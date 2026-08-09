@@ -1,7 +1,7 @@
 :root {
   font-family: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", sans-serif;
-  color: #111827;
-  background: #f8fafc;
+  color: var(--text);
+  background: var(--surface-subtle);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -24,7 +24,7 @@ button { border: 0; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid rgba(18, 102, 245, 0.2); outline-offset: 2px; }
 
 .app-shell { height: 100vh; min-height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: var(--surface-subtle); color: var(--text); transition: background 180ms ease, color 180ms ease; }
-.app-shell.theme-dark { --surface: #111827; --surface-subtle: #0b1220; --surface-soft: #182337; --line: #263449; --line-strong: #34445d; --text: #eff5ff; --text-soft: #b3c1d6; --text-muted: #8496b2; --blue-soft: #1b355f; --shadow: 0 14px 34px rgba(0, 0, 0, 0.14); }
+:root[data-theme="dark"] { --surface: #111827; --surface-subtle: #0b1220; --surface-soft: #182337; --line: #263449; --line-strong: #34445d; --text: #eff5ff; --text-soft: #b3c1d6; --text-muted: #8496b2; --blue-soft: #1b355f; --shadow: 0 14px 34px rgba(0, 0, 0, 0.14); }
 .topbar { height: 72px; min-height: 72px; flex: 0 0 72px; display: grid; grid-template-columns: 240px minmax(360px, 1fr) auto; align-items: center; gap: 30px; padding: 0 28px 0 22px; background: var(--surface); border-bottom: 1px solid var(--line); position: relative; z-index: 10; }
 .brand-area, .top-actions, .search-bar, .top-action, .sidebar-item, .sidebar-theme, .panel-header, .section-heading, .refresh-button, .text-button, .tool-row-open, .show-all-button, .footer-note { display: flex; align-items: center; }
 .brand-area { gap: 13px; }

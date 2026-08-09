@@ -24,6 +24,7 @@ import type { ToolDefinition } from "@/data/types";
 import { toolRegistry } from "@/lib/tool-registry";
 import { toggleId } from "@/lib/tool-utils";
 import { ToolIcon } from "./icon";
+import { useTheme } from "./theme-provider";
 
 const defaultFavoriteIds: string[] = [];
 const defaultRecentIds = ["image-compress", "json-formatter", "pdf-merge", "timestamp-converter"];
@@ -77,20 +78,18 @@ export function HomeClient() {
   const [recentIds, setRecentIds] = useState(defaultRecentIds);
   const [manageFavorites, setManageFavorites] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const [darkMode, setDarkMode] = useState(false);
   const [hydrated, setHydrated] = useState(false);
   const [toast, setToast] = useState("");
   const [recommendationOffset, setRecommendationOffset] = useState(0);
+  const { darkMode, toggleTheme } = useTheme();
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
       try {
         const storedFavorites = JSON.parse(localStorage.getItem(favoritesStorageKey) ?? "null");
         const storedRecent = JSON.parse(localStorage.getItem("toolbox:recent") ?? "null");
-        const storedTheme = localStorage.getItem("toolbox:theme");
         if (Array.isArray(storedFavorites)) setFavoriteIds(storedFavorites.filter((id): id is string => typeof id === "string"));
         if (Array.isArray(storedRecent)) setRecentIds(storedRecent.filter((id): id is string => typeof id === "string"));
-        if (storedTheme === "dark") setDarkMode(true);
       } catch {
         // A blocked or malformed localStorage should not prevent using the tools.
       }
@@ -124,8 +123,7 @@ export function HomeClient() {
     if (!hydrated) return;
     localStorage.setItem(favoritesStorageKey, JSON.stringify(favoriteIds));
     localStorage.setItem("toolbox:recent", JSON.stringify(recentIds));
-    localStorage.setItem("toolbox:theme", darkMode ? "dark" : "light");
-  }, [darkMode, favoriteIds, hydrated, recentIds]);
+  }, [favoriteIds, hydrated, recentIds]);
 
   const toolItems = toolRegistry.all();
   const toolById = useMemo(() => new Map(toolItems.map((tool) => [tool.id, tool])), [toolItems]);
@@ -173,7 +171,7 @@ export function HomeClient() {
   };
 
   return (
-    <div className={`app-shell ${darkMode ? "theme-dark" : ""}`}>
+    <div className="app-shell">
       <header className="topbar">
         <Link className="brand-area" href="/">
           <span className="brand-mark"><Toolbox size={21} weight="duotone" /></span>
@@ -188,7 +186,7 @@ export function HomeClient() {
         <div className="top-actions">
           <button aria-label="查看收藏" className="top-action" onClick={() => { setViewMode("favorites"); setActiveCategory("all"); }} type="button"><Star size={18} /> <span>收藏</span></button>
           <button aria-label="查看历史" className="top-action" onClick={() => { setViewMode("recent"); setActiveCategory("all"); }} type="button"><ClockCounterClockwise size={18} /> <span>历史</span></button>
-          <button aria-label="切换主题" className="top-action" onClick={() => setDarkMode((value) => !value)} type="button">{darkMode ? <Moon size={18} /> : <Sun size={18} />} <span>主题</span></button>
+          <button aria-label="切换主题" className="top-action" onClick={toggleTheme} type="button">{darkMode ? <Moon size={18} /> : <Sun size={18} />} <span>主题</span></button>
           <button aria-label="账户菜单（无需登录）" className="avatar-button" onClick={() => showToast("这是一个无需登录的本地工具箱")} type="button">A</button>
         </div>
       </header>
@@ -205,7 +203,7 @@ export function HomeClient() {
             <button aria-label="我的收藏" className={`sidebar-item ${viewMode === "favorites" ? "is-active" : ""}`} onClick={() => { setViewMode("favorites"); setActiveCategory("all"); }} type="button"><Star size={19} weight={viewMode === "favorites" ? "fill" : "regular"} /><span>我的收藏</span><span className="sidebar-count">{favoriteIds.length}</span></button>
             <button aria-label="最近使用" className={`sidebar-item ${viewMode === "recent" ? "is-active" : ""}`} onClick={() => { setViewMode("recent"); setActiveCategory("all"); }} type="button"><Clock size={19} weight={viewMode === "recent" ? "fill" : "regular"} /><span>最近使用</span></button>
           </nav>
-          <button aria-label="切换主题" className="sidebar-theme" onClick={() => setDarkMode((value) => !value)} type="button">{darkMode ? <Moon size={18} /> : <Sun size={18} />}<span>{darkMode ? "深色模式" : "浅色模式"}</span><ArrowRight size={15} /></button>
+          <button aria-label="切换主题" className="sidebar-theme" onClick={toggleTheme} type="button">{darkMode ? <Moon size={18} /> : <Sun size={18} />}<span>{darkMode ? "深色模式" : "浅色模式"}</span><ArrowRight size={15} /></button>
         </aside>
 
         <main className="main-content">
