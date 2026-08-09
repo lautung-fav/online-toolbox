@@ -215,7 +215,6 @@ export function HomeClient() {
         </aside>
 
         <main className="main-content">
-          <section className="hero-section"><h1>工具已就绪</h1><p className="hero-subtitle">快速启动常用工具，提升每一天的效率。</p></section>
           <section aria-labelledby="favorites-heading" className="favorites-section">
             <div className="section-heading"><h2 id="favorites-heading">常用收藏</h2><button className={`text-button ${manageFavorites ? "is-active" : ""}`} onClick={() => setManageFavorites((value) => !value)} type="button">{manageFavorites ? "完成" : "管理"}</button></div>
             <div className="favorite-grid">
