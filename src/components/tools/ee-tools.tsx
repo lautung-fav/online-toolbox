@@ -6,15 +6,19 @@ import {
   formatPercent,
   formatSI,
   RC_TAU_TABLE,
+  solveAwg,
   solveDivider,
   solveEnergy,
   solveEseries,
   solveLed,
   solveOhm,
+  solvePcbTrace,
   solveRc,
   solveReactance,
   solveResistorForward,
   solveResistorReverse,
+  solveTimer555,
+  type AwgResult,
   type BandColor,
   type BandSegment,
   type DividerInputs,
@@ -22,9 +26,12 @@ import {
   type EnergyInputs,
   type LedInputs,
   type OhmInputs,
+  type PcbTraceInputs,
   type RcInputs,
   type ReactanceInputs,
   type ResistorForwardInputs,
+  type Timer555Inputs,
+  type Timer555Mode,
 } from "@/lib/ee-utils";
 import { CopyButton, ToolError, ToolLabel } from "./shared";
 
@@ -37,6 +44,9 @@ export const EE_TOOL_IDS = [
   "energy-storage",
   "rc-time-constant",
   "reactance-resonance",
+  "timer-555",
+  "pcb-trace-width",
+  "awg-wire-gauge",
 ] as const;
 
 export function EETools({ toolId }: { toolId: string }) {
@@ -48,6 +58,9 @@ export function EETools({ toolId }: { toolId: string }) {
   if (toolId === "energy-storage") return <EnergyStorageTool />;
   if (toolId === "rc-time-constant") return <RcTimeConstantTool />;
   if (toolId === "reactance-resonance") return <ReactanceResonanceTool />;
+  if (toolId === "timer-555") return <Timer555Tool />;
+  if (toolId === "pcb-trace-width") return <PcbTraceWidthTool />;
+  if (toolId === "awg-wire-gauge") return <AwgWireGaugeTool />;
   return null;
 }
 
@@ -877,6 +890,246 @@ function ReactanceResonanceTool() {
           </div>
         ) : (
           <div className="result-box muted">输入频率与 C / L 后，结果会显示在这里。</div>
+        )}
+        {result.notes.map((note) => note.warn
+          ? <ToolError key={note.text}>{note.text}</ToolError>
+          : <p key={note.text}>{note.text}</p>)}
+        <div className="tool-actions"><CopyButton text={copyText} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- 555 定时器 ----------
+
+const timer555ModeOptions: readonly { value: Timer555Mode; label: string }[] = [
+  { value: "astable", label: "无稳态（方波振荡）" },
+  { value: "mono", label: "单稳态（定长脉冲）" },
+];
+
+function Timer555Tool() {
+  const [mode, setMode] = useState<Timer555Mode>("astable");
+  const [values, setValues] = useState<Timer555Inputs>({ c: "1u", r1: "4.7k", r2: "47k", rm: "10k" });
+  const result = useMemo(() => solveTimer555(mode, values), [mode, values]);
+  const copyText = useMemo(() => {
+    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
+    for (const note of result.notes) lines.push(note.text);
+    return lines.join("\n");
+  }, [result]);
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <ToolLabel htmlFor="t555-mode">模式</ToolLabel>
+        <select
+          className="tool-select"
+          id="t555-mode"
+          onChange={(event) => setMode(event.target.value as Timer555Mode)}
+          value={mode}
+        >
+          {timer555ModeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <ToolLabel htmlFor="t555-c">定时电容 C（F）</ToolLabel>
+        <input
+          className="tool-input"
+          id="t555-c"
+          inputMode="decimal"
+          onChange={(event) => setValues((current) => ({ ...current, c: event.target.value }))}
+          placeholder="如 1u"
+          value={values.c}
+        />
+        {mode === "astable" ? (
+          <>
+            <ToolLabel htmlFor="t555-r1">R1（Ω）</ToolLabel>
+            <input
+              className="tool-input"
+              id="t555-r1"
+              inputMode="decimal"
+              onChange={(event) => setValues((current) => ({ ...current, r1: event.target.value }))}
+              placeholder="如 4.7k"
+              value={values.r1}
+            />
+            <ToolLabel htmlFor="t555-r2">R2（Ω）</ToolLabel>
+            <input
+              className="tool-input"
+              id="t555-r2"
+              inputMode="decimal"
+              onChange={(event) => setValues((current) => ({ ...current, r2: event.target.value }))}
+              placeholder="如 47k"
+              value={values.r2}
+            />
+          </>
+        ) : (
+          <>
+            <ToolLabel htmlFor="t555-rm">R（Ω）</ToolLabel>
+            <input
+              className="tool-input"
+              id="t555-rm"
+              inputMode="decimal"
+              onChange={(event) => setValues((current) => ({ ...current, rm: event.target.value }))}
+              placeholder="如 10k"
+              value={values.rm}
+            />
+          </>
+        )}
+        <p>f = 1.44/((R1+2R2)C) · t_H = 0.693(R1+R2)C · t_L = 0.693·R2·C · 单稳 t = 1.1RC。标准接法占空比恒 &gt; 50%，低于 50% 时会给出二极管旁路提示。支持 1u、4.7k 等工程写法，输入即时计算，全部在浏览器内完成。</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>计算结果</ToolLabel>
+        {result.rows.length ? (
+          <div className="match-list">
+            {result.rows.map((row) => (
+              <div className="match-item" key={row.label}>
+                <strong>{row.label}</strong>
+                <span> · {row.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="result-box muted">按所选模式输入参数后，结果会显示在这里。</div>
+        )}
+        {result.notes.map((note) => note.warn
+          ? <ToolError key={note.text}>{note.text}</ToolError>
+          : <p key={note.text}>{note.text}</p>)}
+        <div className="tool-actions"><CopyButton text={copyText} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- PCB 走线宽度 ----------
+
+const pcbOzOptions: readonly { value: string; label: string }[] = [
+  { value: "0.5", label: "0.5 oz（17.4 µm）" },
+  { value: "1", label: "1 oz（34.8 µm）" },
+  { value: "2", label: "2 oz（69.6 µm）" },
+  { value: "3", label: "3 oz（104 µm）" },
+];
+
+const pcbLayerOptions: readonly { value: string; label: string }[] = [
+  { value: "ext", label: "外层（表层）" },
+  { value: "int", label: "内层" },
+];
+
+function PcbTraceWidthTool() {
+  const [values, setValues] = useState<PcbTraceInputs>({ i: "1", dt: "10", oz: "1", layer: "ext", len: "50" });
+  const result = useMemo(() => solvePcbTrace(values), [values]);
+  const copyText = useMemo(() => {
+    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
+    for (const note of result.notes) lines.push(note.text);
+    return lines.join("\n");
+  }, [result]);
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <ToolLabel htmlFor="pcb-i">电流 I（A）</ToolLabel>
+        <input
+          className="tool-input"
+          id="pcb-i"
+          inputMode="decimal"
+          onChange={(event) => setValues((current) => ({ ...current, i: event.target.value }))}
+          placeholder="如 1 / 500m"
+          value={values.i}
+        />
+        <ToolLabel htmlFor="pcb-dt">允许温升 ΔT（°C）</ToolLabel>
+        <input
+          className="tool-input"
+          id="pcb-dt"
+          inputMode="decimal"
+          onChange={(event) => setValues((current) => ({ ...current, dt: event.target.value }))}
+          placeholder="如 10"
+          value={values.dt}
+        />
+        <ToolLabel htmlFor="pcb-oz">铜厚</ToolLabel>
+        <select
+          className="tool-select"
+          id="pcb-oz"
+          onChange={(event) => setValues((current) => ({ ...current, oz: event.target.value }))}
+          value={values.oz}
+        >
+          {pcbOzOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <ToolLabel htmlFor="pcb-layer">所在层</ToolLabel>
+        <select
+          className="tool-select"
+          id="pcb-layer"
+          onChange={(event) => setValues((current) => ({ ...current, layer: event.target.value }))}
+          value={values.layer}
+        >
+          {pcbLayerOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <ToolLabel htmlFor="pcb-len">走线长度（mm，可选）</ToolLabel>
+        <input
+          className="tool-input"
+          id="pcb-len"
+          inputMode="decimal"
+          onChange={(event) => setValues((current) => ({ ...current, len: event.target.value }))}
+          placeholder="如 50（留空不计算电阻）"
+          value={values.len}
+        />
+        <p>IPC-2221：I = k·ΔT^0.44·A^0.725（外层 k=0.048，内层 k=0.024），由电流、温升与铜厚求最小走线宽度；填写长度后附 20°C 铜阻、压降与功耗。计算线宽低于 6 mil 时提示确认板厂能力。</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>计算结果</ToolLabel>
+        {result.rows.length ? (
+          <div className="match-list">
+            {result.rows.map((row) => (
+              <div className="match-item" key={row.label}>
+                <strong>{row.label}</strong>
+                <span> · {row.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="result-box muted">输入电流与允许温升后，结果会显示在这里。</div>
+        )}
+        {result.notes.map((note) => note.warn
+          ? <ToolError key={note.text}>{note.text}</ToolError>
+          : <p key={note.text}>{note.text}</p>)}
+        <div className="tool-actions"><CopyButton text={copyText} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- AWG 线规 ----------
+
+function AwgWireGaugeTool() {
+  const [n, setN] = useState("20");
+  const result: AwgResult = useMemo(() => solveAwg(n), [n]);
+  const copyText = useMemo(() => {
+    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
+    for (const note of result.notes) lines.push(note.text);
+    return lines.join("\n");
+  }, [result]);
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <ToolLabel htmlFor="awg-n">AWG 编号（−3 ~ 40，00 = −1）</ToolLabel>
+        <input
+          className="tool-input"
+          id="awg-n"
+          max={40}
+          min={-3}
+          onChange={(event) => setN(event.target.value)}
+          step={1}
+          type="number"
+          value={n}
+        />
+        <p>d = 0.127·92^((36−n)/39) mm。输出线径（mm/in）、截面积、20°C 铜阻与铜重；编号 −1 ~ −3 对应 00/000/0000（2/0、3/0、4/0）。载流量为经验值，请按场景降额。输入即时计算，全部在浏览器内完成。</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>换算结果</ToolLabel>
+        {result.rows.length ? (
+          <div className="match-list">
+            {result.rows.map((row) => (
+              <div className="match-item" key={row.label}>
+                <strong>{row.label}</strong>
+                <span> · {row.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="result-box muted">输入 −3 ~ 40 的 AWG 编号后，结果会显示在这里。</div>
         )}
         {result.notes.map((note) => note.warn
           ? <ToolError key={note.text}>{note.text}</ToolError>

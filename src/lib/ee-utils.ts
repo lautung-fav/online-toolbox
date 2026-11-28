@@ -762,6 +762,171 @@ export function solveRc(inputs: RcInputs): RcResult {
   return { rows, notes };
 }
 
+// ---------- 555 定时器（对齐本地 tool555，app.js:510-541） ----------
+
+export type Timer555Mode = "astable" | "mono";
+
+export interface Timer555Inputs {
+  c: string;
+  r1: string;
+  r2: string;
+  /** mono 模式的定时电阻 R。 */
+  rm: string;
+}
+
+export interface Timer555Result {
+  rows: ToolRow[];
+  notes: ToolNote[];
+}
+
+/**
+ * 555 定时器：astable f = 1.44/((R1+2R2)C)（t_H = 0.693(R1+R2)C、t_L = 0.693·R2·C），
+ * mono t = 1.1·R·C；占空比 (R1+R2)/(R1+2R2) ≤ 50% 时警告标准接法不可达。
+ * 语义对齐本地版 tool555（app.js:510-541）。
+ */
+export function solveTimer555(mode: Timer555Mode, inputs: Timer555Inputs): Timer555Result {
+  const c = parseSI(inputs.c);
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+
+  if (mode === "astable") {
+    const r1 = parseSI(inputs.r1);
+    const r2 = parseSI(inputs.r2);
+    if (Number.isFinite(r1) && Number.isFinite(r2) && Number.isFinite(c) && c > 0 && r1 + 2 * r2 > 0) {
+      const tHigh = 0.693 * (r1 + r2) * c;
+      const tLow = 0.693 * r2 * c;
+      const period = tHigh + tLow;
+      const duty = (r1 + r2) / (r1 + 2 * r2);
+      rows.push({ label: "频率 f", value: formatSI(1 / period, "Hz", 4) });
+      rows.push({ label: "周期 T", value: formatSI(period, "s", 4) });
+      rows.push({ label: "占空比", value: `${(duty * 100).toFixed(1)}%` });
+      rows.push({ label: "高电平时间", value: formatSI(tHigh, "s", 4) });
+      rows.push({ label: "低电平时间", value: formatSI(tLow, "s", 4) });
+      if (duty <= 0.5) {
+        notes.push({
+          warn: true,
+          text: "⚠ 标准接法占空比恒 > 50%；需要 < 50% 时用二极管旁路 R2（充电仅经 R1）。",
+        });
+      }
+    } else {
+      notes.push({ text: "请输入 R1、R2、C。", warn: false });
+    }
+  } else {
+    const r = parseSI(inputs.rm);
+    if (Number.isFinite(r) && Number.isFinite(c) && r > 0 && c > 0) {
+      const t = 1.1 * r * c;
+      rows.push({ label: "单稳脉冲宽度 t", value: formatSI(t, "s", 4) });
+      rows.push({ label: "等效频率 1/t", value: formatSI(1 / t, "Hz", 4) });
+      notes.push({ text: "触发脉宽需远小于 t；t 范围受 555 型号限制（典型 µs ~ 分钟级）。", warn: false });
+    } else {
+      notes.push({ text: "请输入 R、C。", warn: false });
+    }
+  }
+  return { rows, notes };
+}
+
+// ---------- PCB 走线宽度（对齐本地 toolPcb，app.js:544-571） ----------
+
+export interface PcbTraceInputs {
+  i: string;
+  dt: string;
+  /** 铜厚下拉原始值（"0.5" / "1" / "2" / "3"）。 */
+  oz: string;
+  /** "ext" 外层（默认）/ "int" 内层；其余值按外层处理。 */
+  layer: string;
+  /** 走线长度 mm（可选，空或 ≤0 时不输出电阻/压降/功耗）。 */
+  len: string;
+}
+
+export interface PcbTraceResult {
+  rows: ToolRow[];
+  notes: ToolNote[];
+}
+
+/**
+ * IPC-2221 最小走线宽度：I = k·ΔT^0.44·A^0.725（k 外层 0.048 / 内层 0.024），
+ * 线宽 mil = 截面积/(oz·1.378)；长度有效时按 20°C 铜阻率 1.724e-8 Ω·m 算电阻/压降/功耗。
+ * 语义对齐本地版 toolPcb（app.js:544-571）。
+ */
+export function solvePcbTrace(inputs: PcbTraceInputs): PcbTraceResult {
+  const i = parseSI(inputs.i);
+  const dt = parseSI(inputs.dt);
+  const oz = Number.parseFloat(inputs.oz);
+  const k = inputs.layer === "int" ? 0.024 : 0.048;
+  const len = parseSI(inputs.len);
+
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+
+  if (Number.isFinite(i) && Number.isFinite(dt) && i > 0 && dt > 0) {
+    const area = (i / (k * dt ** 0.44)) ** (1 / 0.725); // mil²
+    const wMil = area / (oz * 1.378);
+    const wMm = wMil * 0.0254;
+    const tMm = oz * 0.0348;
+    rows.push({ label: "建议线宽", value: `${wMil.toFixed(1)} mil（${wMm.toFixed(3)} mm）` });
+    rows.push({ label: "导体截面积", value: `${area.toFixed(1)} mil²（${(area * 0.00064516).toFixed(4)} mm²）` });
+    rows.push({ label: "铜厚", value: `${tMm.toFixed(3)} mm（${oz} oz）` });
+    if (Number.isFinite(len) && len > 0) {
+      const rOhm = 1.724e-8 * (len / 1000) / ((wMm / 1000) * (tMm / 1000));
+      rows.push({ label: "走线电阻 @20°C", value: formatSI(rOhm, "Ω", 4) });
+      rows.push({ label: "压降", value: formatSI(i * rOhm, "V", 4) });
+      rows.push({ label: "功耗", value: formatSI(i * i * rOhm, "W", 4) });
+    }
+    if (wMil < 6) {
+      notes.push({
+        warn: true,
+        text: `⚠ 计算线宽 ${wMil.toFixed(1)} mil 低于常见工艺下限（6 mil），请确认板厂能力。`,
+      });
+    }
+    notes.push({
+      text: "IPC-2221 经验公式（外层 k=0.048，内层 k=0.024），结果偏保守；大电流请再核对 IPC-2152。",
+      warn: false,
+    });
+  } else {
+    notes.push({ text: "请输入电流与允许温升。", warn: false });
+  }
+  return { rows, notes };
+}
+
+// ---------- AWG 线规（对齐本地 toolAwg，app.js:574-589） ----------
+
+export interface AwgResult {
+  rows: ToolRow[];
+  notes: ToolNote[];
+}
+
+/**
+ * AWG 线规 → 公制：d = 0.127·92^((36−n)/39) mm，截面积 π/4·d²，
+ * 铜阻 17.241/area Ω/km @20°C、铜重 8.96·area kg/km；
+ * n ∈ [−3, 40]，n < 0 显示 00/000/0000（2/0、3/0、4/0）名称。
+ * 语义对齐本地版 toolAwg（app.js:574-589）。
+ */
+export function solveAwg(nRaw: string): AwgResult {
+  const n = Number.parseFloat(nRaw);
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+
+  if (Number.isFinite(n) && n >= -3 && n <= 40) {
+    const dMm = 0.127 * 92 ** ((36 - n) / 39);
+    const area = Math.PI / 4 * dMm * dMm;
+    rows.push({ label: "线径", value: `${dMm.toFixed(3)} mm（${(dMm / 25.4).toFixed(4)} in）` });
+    rows.push({ label: "截面积", value: `${area.toFixed(3)} mm²` });
+    rows.push({ label: "铜阻 @20°C", value: `${(17.241 / area).toFixed(2)} Ω/km` });
+    rows.push({ label: "铜重", value: `${(8.96 * area).toFixed(2)} kg/km` });
+    const name = n < 0 ? `${1 - n}/0 AWG` : `AWG ${n}`;
+    notes.push({
+      text: `${name}：载流量与绝缘、散热强相关，经验值约 3–8 A/mm²（短时可更高），请按场景降额。`,
+      warn: false,
+    });
+    if (n < 0) {
+      notes.push({ text: "编号 −1 / −2 / −3 对应 00（2/0）、000（3/0）、0000（4/0）。", warn: false });
+    }
+  } else {
+    notes.push({ text: "请输入 −3 ~ 40 的 AWG 编号（00 = −1）。", warn: false });
+  }
+  return { rows, notes };
+}
+
 // ---------- 阻抗/谐振（对齐本地 toolReactance，app.js:491-520） ----------
 
 export interface ReactanceInputs {

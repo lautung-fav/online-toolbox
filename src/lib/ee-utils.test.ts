@@ -19,15 +19,18 @@ import {
   SERIES_TOLERANCE,
   seriesBase,
   SILVER,
+  solveAwg,
   solveDivider,
   solveEnergy,
   solveEseries,
   solveLed,
   solveOhm,
+  solvePcbTrace,
   solveResistorForward,
   solveReactance,
   solveResistorReverse,
   solveRc,
+  solveTimer555,
   TC_DIGIT,
   tolColor,
   valueToBands,
@@ -865,5 +868,188 @@ describe("ee-utils solveReactance：阻抗/谐振", () => {
       "79.58 Ω", "1.257 kΩ", "5.033 kHz", "1.181 kΩ", "85.1°", "11.77",
     ]);
     expect(result.notes).toEqual([{ text: "当前频率下电路呈感性（XL > Xc）。", warn: false }]);
+  });
+});
+
+describe("ee-utils solveTimer555：555 定时器", () => {
+  it("astable 默认 C=1u R1=4.7k R2=47k → 五行结果，无 note（占空比 52.4% > 50%）", () => {
+    const result = solveTimer555("astable", { c: "1u", r1: "4.7k", r2: "47k", rm: "10k" });
+    expect(result.rows).toEqual([
+      { label: "频率 f", value: "14.62 Hz" },
+      { label: "周期 T", value: "68.4 ms" },
+      { label: "占空比", value: "52.4%" },
+      { label: "高电平时间", value: "35.83 ms" },
+      { label: "低电平时间", value: "32.57 ms" },
+    ]);
+    expect(result.notes).toEqual([]);
+  });
+
+  it("astable R1=R2=10k C=1u → 48.1 Hz / 占空比 66.7%", () => {
+    const result = solveTimer555("astable", { c: "1u", r1: "10k", r2: "10k", rm: "10k" });
+    expect(result.rows.map((row) => row.value)).toEqual([
+      "48.1 Hz", "20.79 ms", "66.7%", "13.86 ms", "6.93 ms",
+    ]);
+    expect(result.notes).toEqual([]);
+  });
+
+  it("astable R1=0（占空比恰 50%）→ 触发标准接法 warn", () => {
+    const result = solveTimer555("astable", { c: "1u", r1: "0", r2: "10k", rm: "10k" });
+    expect(result.rows.map((row) => row.value)).toEqual([
+      "72.15 Hz", "13.86 ms", "50.0%", "6.93 ms", "6.93 ms",
+    ]);
+    expect(result.notes).toEqual([
+      { warn: true, text: "⚠ 标准接法占空比恒 > 50%；需要 < 50% 时用二极管旁路 R2（充电仅经 R1）。" },
+    ]);
+  });
+
+  it("astable C 无效 → 提示「请输入 R1、R2、C。」", () => {
+    const result = solveTimer555("astable", { c: "", r1: "4.7k", r2: "47k", rm: "10k" });
+    expect(result.rows).toEqual([]);
+    expect(result.notes).toEqual([{ warn: false, text: "请输入 R1、R2、C。" }]);
+  });
+
+  it("mono 默认 R=10k C=1u → 脉宽 11 ms、等效频率 90.91 Hz + 型号限制 note", () => {
+    const result = solveTimer555("mono", { c: "1u", r1: "4.7k", r2: "47k", rm: "10k" });
+    expect(result.rows).toEqual([
+      { label: "单稳脉冲宽度 t", value: "11 ms" },
+      { label: "等效频率 1/t", value: "90.91 Hz" },
+    ]);
+    expect(result.notes).toEqual([
+      { warn: false, text: "触发脉宽需远小于 t；t 范围受 555 型号限制（典型 µs ~ 分钟级）。" },
+    ]);
+  });
+
+  it("mono R=1M C=10u → 11 s / 90.91 mHz", () => {
+    const result = solveTimer555("mono", { c: "10u", r1: "4.7k", r2: "47k", rm: "1M" });
+    expect(result.rows.map((row) => row.value)).toEqual(["11 s", "90.91 mHz"]);
+  });
+
+  it("mono R=0 → 提示「请输入 R、C。」", () => {
+    const result = solveTimer555("mono", { c: "1u", r1: "4.7k", r2: "47k", rm: "0" });
+    expect(result.rows).toEqual([]);
+    expect(result.notes).toEqual([{ warn: false, text: "请输入 R、C。" }]);
+  });
+});
+
+describe("ee-utils solvePcbTrace：PCB 走线宽度（IPC-2221）", () => {
+  it("默认外层 1oz 1A ΔT10 长度 50mm → 六行结果 + IPC note", () => {
+    const result = solvePcbTrace({ i: "1", dt: "10", oz: "1", layer: "ext", len: "50" });
+    expect(result.rows).toEqual([
+      { label: "建议线宽", value: "11.8 mil（0.300 mm）" },
+      { label: "导体截面积", value: "16.3 mil²（0.0105 mm²）" },
+      { label: "铜厚", value: "0.035 mm（1 oz）" },
+      { label: "走线电阻 @20°C", value: "82.46 mΩ" },
+      { label: "压降", value: "82.46 mV" },
+      { label: "功耗", value: "82.46 mW" },
+    ]);
+    expect(result.notes).toEqual([
+      { warn: false, text: "IPC-2221 经验公式（外层 k=0.048，内层 k=0.024），结果偏保守；大电流请再核对 IPC-2152。" },
+    ]);
+  });
+
+  it("内层 2oz 3A ΔT20 长度 0 → 只出三行（无电阻/压降/功耗）", () => {
+    const result = solvePcbTrace({ i: "3", dt: "20", oz: "2", layer: "int", len: "0" });
+    expect(result.rows).toEqual([
+      { label: "建议线宽", value: "46.0 mil（1.167 mm）" },
+      { label: "导体截面积", value: "126.7 mil²（0.0817 mm²）" },
+      { label: "铜厚", value: "0.070 mm（2 oz）" },
+    ]);
+    expect(result.notes).toEqual([
+      { warn: false, text: "IPC-2221 经验公式（外层 k=0.048，内层 k=0.024），结果偏保守；大电流请再核对 IPC-2152。" },
+    ]);
+  });
+
+  it("3oz 内层 5A ΔT30 长度 100mm → 48.5 mil、电阻 13.41 mΩ", () => {
+    const result = solvePcbTrace({ i: "5", dt: "30", oz: "3", layer: "int", len: "100" });
+    expect(result.rows.map((row) => row.value)).toEqual([
+      "48.5 mil（1.231 mm）", "200.4 mil²（0.1293 mm²）", "0.104 mm（3 oz）",
+      "13.41 mΩ", "67.07 mV", "335.3 mW",
+    ]);
+  });
+
+  it("0.2A → 线宽 1.3 mil 低于 6 mil 工艺下限 → warn + IPC note 仍保留", () => {
+    const result = solvePcbTrace({ i: "0.2", dt: "10", oz: "1", layer: "ext", len: "50" });
+    expect(result.rows[0]).toEqual({ label: "建议线宽", value: "1.3 mil（0.033 mm）" });
+    expect(result.notes).toEqual([
+      { warn: true, text: "⚠ 计算线宽 1.3 mil 低于常见工艺下限（6 mil），请确认板厂能力。" },
+      { warn: false, text: "IPC-2221 经验公式（外层 k=0.048，内层 k=0.024），结果偏保守；大电流请再核对 IPC-2152。" },
+    ]);
+  });
+
+  it("电流为空 → 提示「请输入电流与允许温升。」", () => {
+    const result = solvePcbTrace({ i: "", dt: "10", oz: "1", layer: "ext", len: "50" });
+    expect(result.rows).toEqual([]);
+    expect(result.notes).toEqual([{ warn: false, text: "请输入电流与允许温升。" }]);
+  });
+
+  it("0.5oz 外层 0.5A 长度 50.8mm → 9.1 mil、电阻 218 mΩ", () => {
+    const result = solvePcbTrace({ i: "0.5", dt: "10", oz: "0.5", layer: "ext", len: "50.8" });
+    expect(result.rows.map((row) => row.value)).toEqual([
+      "9.1 mil（0.231 mm）", "6.3 mil²（0.0040 mm²）", "0.017 mm（0.5 oz）",
+      "218 mΩ", "109 mV", "54.49 mW",
+    ]);
+  });
+});
+
+describe("ee-utils solveAwg：AWG 线规", () => {
+  it("默认 n=20 → 线径 0.812 mm / 0.518 mm² / 33.31 Ω/km / 4.64 kg/km + 载流量 note", () => {
+    const result = solveAwg("20");
+    expect(result.rows).toEqual([
+      { label: "线径", value: "0.812 mm（0.0320 in）" },
+      { label: "截面积", value: "0.518 mm²" },
+      { label: "铜阻 @20°C", value: "33.31 Ω/km" },
+      { label: "铜重", value: "4.64 kg/km" },
+    ]);
+    expect(result.notes).toEqual([
+      { warn: false, text: "AWG 20：载流量与绝缘、散热强相关，经验值约 3–8 A/mm²（短时可更高），请按场景降额。" },
+    ]);
+  });
+
+  it("n=0 → 8.251 mm / 53.475 mm² / 479.14 kg/km", () => {
+    const result = solveAwg("0");
+    expect(result.rows.map((row) => row.value)).toEqual([
+      "8.251 mm（0.3249 in）", "53.475 mm²", "0.32 Ω/km", "479.14 kg/km",
+    ]);
+    expect(result.notes[0].text.startsWith("AWG 0：")).toBe(true);
+    expect(result.notes).toHaveLength(1);
+  });
+
+  it("n=-1（00/2/0）→ 名称 2/0 AWG + 编号解释 note", () => {
+    const result = solveAwg("-1");
+    expect(result.rows.map((row) => row.value)).toEqual([
+      "9.266 mm（0.3648 in）", "67.431 mm²", "0.26 Ω/km", "604.18 kg/km",
+    ]);
+    expect(result.notes).toEqual([
+      { warn: false, text: "2/0 AWG：载流量与绝缘、散热强相关，经验值约 3–8 A/mm²（短时可更高），请按场景降额。" },
+      { warn: false, text: "编号 −1 / −2 / −3 对应 00（2/0）、000（3/0）、0000（4/0）。" },
+    ]);
+  });
+
+  it("n=-2 / n=-3 → 名称 3/0 与 4/0 AWG", () => {
+    expect(solveAwg("-2").notes[0].text.startsWith("3/0 AWG：")).toBe(true);
+    expect(solveAwg("-3").notes[0].text.startsWith("4/0 AWG：")).toBe(true);
+    expect(solveAwg("-3").rows[0].value).toBe("11.684 mm（0.4600 in）");
+  });
+
+  it("n=40 → 0.080 mm / 3441.07 Ω/km", () => {
+    const result = solveAwg("40");
+    expect(result.rows.map((row) => row.value)).toEqual([
+      "0.080 mm（0.0031 in）", "0.005 mm²", "3441.07 Ω/km", "0.04 kg/km",
+    ]);
+  });
+
+  it("n=10 → 2.588 mm / 5.261 mm² / 3.28 Ω/km / 47.14 kg/km", () => {
+    const result = solveAwg("10");
+    expect(result.rows.map((row) => row.value)).toEqual([
+      "2.588 mm（0.1019 in）", "5.261 mm²", "3.28 Ω/km", "47.14 kg/km",
+    ]);
+  });
+
+  it("范围外 n=41 / n=-4 / 空 → 提示「请输入 −3 ~ 40 的 AWG 编号（00 = −1）。」", () => {
+    for (const n of ["41", "-4", ""]) {
+      const result = solveAwg(n);
+      expect(result.rows).toEqual([]);
+      expect(result.notes).toEqual([{ warn: false, text: "请输入 −3 ~ 40 的 AWG 编号（00 = −1）。" }]);
+    }
   });
 });
