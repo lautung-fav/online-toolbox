@@ -93,6 +93,15 @@ export function formatSI(value: number, unit = "", sig = 4): string {
   return `${text} ${prefix.p}${unit}`;
 }
 
+/**
+ * 数值 → 指定位有效数字的普通写法（不用科学计数法，去尾零）；
+ * 本地版 units.html 的「换算结果」行使用 toPrecision(6) + trimNum，非有限值返回 “—”。
+ */
+export function formatSignificant(value: number, sig = 6): string {
+  if (!Number.isFinite(value)) return "—";
+  return trimNum(String(Number(value.toPrecision(sig))));
+}
+
 /** 比例 → 百分比字符串（分压比等），非有限值返回 “—”。 */
 export function formatPercent(value: number, digits = 2): string {
   return Number.isFinite(value) ? `${(value * 100).toFixed(digits)}%` : "—";

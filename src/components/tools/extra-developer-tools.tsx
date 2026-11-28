@@ -13,7 +13,7 @@ import {
   formatCode,
   formatXml,
   generateGitignore,
-  hexToText,
+  hexToTextLenient,
   markdownToWechat,
   parseUserAgent,
   searchEmoji,
@@ -51,12 +51,23 @@ export function ExtraDeveloperTools({ toolId }: { toolId: string }) {
 function DiffTool() {
   const [left, setLeft] = useState("const answer = 41;\nconsole.log(answer);");
   const [right, setRight] = useState("const answer = 42;\nconsole.log(answer);\nconsole.log('done');");
-  const result = useMemo(() => diffLines(left, right), [left, right]);
+  const leftLines = useMemo(() => left.replace(/\r\n?/gu, "\n").split("\n").length, [left]);
+  const rightLines = useMemo(() => right.replace(/\r\n?/gu, "\n").split("\n").length, [right]);
+  // ticket #19：对齐本地版 textdiff——单侧 >1200 行暂停、统计新增/删除/相同、视图上限 400 行。
+  const paused = leftLines > 1200 || rightLines > 1200;
+  const result = useMemo(() => (paused ? [] : diffLines(left, right)), [left, paused, right]);
+  const stats = {
+    added: result.filter((line) => line.kind === "added").length,
+    removed: result.filter((line) => line.kind === "removed").length,
+    same: result.filter((line) => line.kind === "same").length,
+  };
+  const VIEW_LIMIT = 400;
+  const visible = result.slice(0, VIEW_LIMIT);
   const copy = result.map((line) => `${line.kind === "added" ? "+" : line.kind === "removed" ? "-" : " "}${line.text}`).join("\n");
   return <div className={panelClass}>
     <div className="tool-panel"><ToolLabel htmlFor="extra-diff-left">原文本</ToolLabel><textarea className="tool-textarea" id="extra-diff-left" onChange={(event) => setLeft(event.target.value)} value={left} /></div>
     <div className="tool-panel"><ToolLabel htmlFor="extra-diff-right">新文本</ToolLabel><textarea className="tool-textarea" id="extra-diff-right" onChange={(event) => setRight(event.target.value)} value={right} /></div>
-    <div className="tool-panel tool-panel-wide"><ToolLabel>行级差异</ToolLabel><div className="diff-result">{result.map((line, index) => <div className={`diff-line ${line.kind}`} key={`${line.kind}-${index}-${line.text}`}><span>{line.kind === "added" ? "+" : line.kind === "removed" ? "−" : " "}</span><code>{line.text || " "}</code></div>)}</div><div className="tool-actions"><CopyButton text={copy} /></div></div>
+    <div className="tool-panel tool-panel-wide">{paused ? <ToolError>单侧超过 1200 行，已暂停对比；请精简文本后再试。</ToolError> : <><div className="stats-grid"><div className="stat-box"><strong>{stats.added}</strong><span>新增行</span></div><div className="stat-box"><strong>{stats.removed}</strong><span>删除行</span></div><div className="stat-box"><strong>{stats.same}</strong><span>相同行</span></div></div><ToolLabel>行级差异{result.length > visible.length ? `（显示前 ${VIEW_LIMIT} 行，共 ${result.length} 行）` : ""}</ToolLabel><div className="diff-result">{visible.map((line, index) => <div className={`diff-line ${line.kind}`} key={`${line.kind}-${index}-${line.text}`}><span>{line.kind === "added" ? "+" : line.kind === "removed" ? "−" : " "}</span><code>{line.text || " "}</code></div>)}</div></>}<div className="tool-actions"><CopyButton text={paused ? "" : copy} /></div></div>
   </div>;
 }
 
@@ -97,9 +108,12 @@ function CodeFormatTool() {
 function HexTextTool() {
   const [hex, setHex] = useState("E5 B7 A5 E5 85 B7 E7 AE B1");
   const [text, setText] = useState("工具箱");
-  const decoded = useMemo(() => { try { return hexToText(hex); } catch { return ""; } }, [hex]);
-  const encoded = useMemo(() => textToHex(text), [text]);
-  return <div className={panelClass}><div className="tool-panel"><ToolLabel htmlFor="extra-hex">十六进制 → 文本</ToolLabel><textarea className="tool-textarea" id="extra-hex" onChange={(event) => setHex(event.target.value)} value={hex} />{hex.trim() && !decoded ? <ToolError>十六进制格式无效，请输入偶数位字节。</ToolError> : <pre className="result-box">{decoded}</pre>}<div className="tool-actions"><CopyButton text={decoded} /></div></div><div className="tool-panel"><ToolLabel htmlFor="extra-text">文本 → 十六进制</ToolLabel><textarea className="tool-textarea" id="extra-text" onChange={(event) => setText(event.target.value)} value={text} /><pre className="result-box">{encoded}</pre><div className="tool-actions"><CopyButton text={encoded} /></div></div></div>;
+  // ticket #19：对齐本地版 hexconv——大小写选项、奇数半字节警告忽略、输出字节数。
+  const [upperCase, setUpperCase] = useState(false);
+  const decoded = useMemo(() => hexToTextLenient(hex), [hex]);
+  const decodedBytes = useMemo(() => new TextEncoder().encode(decoded.text).length, [decoded.text]);
+  const encoded = useMemo(() => textToHex(text, upperCase ? "upper" : "lower"), [text, upperCase]);
+  return <div className={panelClass}><div className="tool-panel"><ToolLabel htmlFor="extra-hex">十六进制 → 文本</ToolLabel><textarea className="tool-textarea" id="extra-hex" onChange={(event) => setHex(event.target.value)} value={hex} />{decoded.droppedNibble && <ToolError>十六进制字符数为奇数，已忽略末尾半字节。</ToolError>}<pre className="result-box">{decoded.text}</pre><div className="stats-grid"><div className="stat-box"><strong>{decodedBytes}</strong><span>解码字节数（UTF-8）</span></div></div><div className="tool-actions"><CopyButton text={decoded.text} /></div></div><div className="tool-panel"><ToolLabel htmlFor="extra-text">文本 → 十六进制</ToolLabel><textarea className="tool-textarea" id="extra-text" onChange={(event) => setText(event.target.value)} value={text} /><ToolLabel htmlFor="extra-hex-case">输出大小写</ToolLabel><select className="tool-select" id="extra-hex-case" onChange={(event) => setUpperCase(event.target.value === "upper")} value={upperCase ? "upper" : "lower"}><option value="lower">小写</option><option value="upper">大写</option></select><pre className="result-box">{encoded}</pre><div className="tool-actions"><CopyButton text={encoded} /></div></div></div>;
 }
 
 function LlmTokenTool() {

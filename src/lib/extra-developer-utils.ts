@@ -204,7 +204,20 @@ export function hexToText(hex: string): string {
   return new TextDecoder().decode(Uint8Array.from(clean.match(/../gu) ?? [], (pair) => Number.parseInt(pair, 16)));
 }
 
-export function textToHex(text: string): string { return Array.from(new TextEncoder().encode(text), (byte) => byte.toString(16).padStart(2, "0")).join(" "); }
+// ticket #19：宽容版 HEX → 文本——剥离一切非十六进制字符；奇数个字符时忽略末尾半字节并提示（对齐本地版 hexconv）。
+export function hexToTextLenient(hex: string): { text: string; droppedNibble: boolean } {
+  const clean = hex.replace(/0x/giu, "").replace(/[^0-9a-f]/giu, "");
+  const usable = clean.length % 2 === 0 ? clean : clean.slice(0, -1);
+  return {
+    text: usable ? new TextDecoder().decode(Uint8Array.from(usable.match(/../gu) ?? [], (pair) => Number.parseInt(pair, 16))) : "",
+    droppedNibble: clean.length % 2 !== 0,
+  };
+}
+
+export function textToHex(text: string, outputCase: "lower" | "upper" = "lower"): string {
+  const encoded = Array.from(new TextEncoder().encode(text), (byte) => byte.toString(16).padStart(2, "0")).join(" ");
+  return outputCase === "upper" ? encoded.toUpperCase() : encoded;
+}
 
 export function estimateLlmTokens(text: string): { tokens: number; characters: number; words: number } {
   const characters = Array.from(text).length;

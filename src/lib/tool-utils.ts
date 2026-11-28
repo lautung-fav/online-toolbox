@@ -10,17 +10,25 @@ export function compactJson(input: string): string {
   return JSON.stringify(parseJson(input));
 }
 
-export function encodeBase64(input: string): string {
+export function encodeBase64(input: string, urlSafe = false): string {
   const bytes = new TextEncoder().encode(input);
   let binary = "";
   bytes.forEach((byte) => {
     binary += String.fromCharCode(byte);
   });
-  return btoa(binary);
+  const encoded = btoa(binary);
+  // ticket #19：URL-safe 变体（+ → -、/ → _、去掉 = 填充）。
+  return urlSafe ? encoded.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : encoded;
 }
 
 export function decodeBase64(input: string): string {
-  const binary = atob(input.replace(/\s/g, ""));
+  // ticket #19：容错解码——URL-safe 字符归一、自动补 = 填充（对齐本地版 b64ToUtf8 的宽容行为）。
+  const normalized = input
+    .replace(/\s/g, "")
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+  const padded = normalized + "=".repeat((4 - (normalized.length % 4)) % 4);
+  const binary = atob(padded);
   const bytes = Uint8Array.from(binary, (character) => character.charCodeAt(0));
   return new TextDecoder().decode(bytes);
 }

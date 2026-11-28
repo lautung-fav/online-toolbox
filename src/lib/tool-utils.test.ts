@@ -25,6 +25,18 @@ describe("local tool utilities", () => {
     expect(decodeBase64(encoded)).toBe("工具箱 · hello");
   });
 
+  it("supports URL-safe Base64 encoding and pads lenient decoding (ticket #19)", () => {
+    expect(encodeBase64("???")).toBe("Pz8/");
+    expect(encodeBase64("???", true)).toBe("Pz8_");
+    expect(encodeBase64("ab")).toBe("YWI=");
+    expect(encodeBase64("ab", true)).toBe("YWI");
+    expect(decodeBase64("Pz8_")).toBe("???");
+    expect(decodeBase64("Pz8/")).toBe("???");
+    expect(decodeBase64("YWI")).toBe("ab");
+    expect(decodeBase64(encodeBase64("hello", true))).toBe("hello");
+    expect(decodeBase64("YW J=")).toBe("ab"); // 去空白 + 自动补 =
+  });
+
   it("counts Chinese text and whitespace-aware statistics", () => {
     expect(countText("你好 world\n第二行")).toEqual({
       characters: 12,
