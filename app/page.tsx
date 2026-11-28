@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { HomeClient } from "@/components/home-client";
+import type { PopularityIndex } from "@/lib/popular-tools";
 
 export const metadata: Metadata = {
   title: "在线工具箱",
@@ -7,6 +8,34 @@ export const metadata: Metadata = {
   alternates: { canonical: "/" },
 };
 
-export default function HomePage() {
-  return <HomeClient />;
+const REVALIDATE_SECONDS = 3600;
+
+type TopResponse = { top?: { slug?: unknown; count?: unknown }[] };
+
+// Aggregate popularity comes from the stats worker (docs/adr/0002). Any
+// failure or missing configuration returns null and the home page falls
+// back to the catalog order.
+async function fetchPopularity(): Promise<PopularityIndex | null> {
+  const statsUrl = process.env.NEXT_PUBLIC_STATS_URL;
+  if (!statsUrl) return null;
+  try {
+    const response = await fetch(`${statsUrl}/top?days=30&limit=250`, { next: { revalidate: REVALIDATE_SECONDS } });
+    if (!response.ok) return null;
+    const data = (await response.json()) as TopResponse;
+    if (!Array.isArray(data.top)) return null;
+    const popularity: Record<string, number> = {};
+    for (const entry of data.top) {
+      if (typeof entry?.slug === "string" && typeof entry?.count === "number" && Number.isFinite(entry.count)) {
+        popularity[entry.slug] = entry.count;
+      }
+    }
+    return popularity;
+  } catch {
+    return null;
+  }
+}
+
+export default async function HomePage() {
+  const popularity = await fetchPopularity();
+  return <HomeClient popularity={popularity} />;
 }

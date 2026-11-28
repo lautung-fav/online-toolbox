@@ -6,6 +6,9 @@ import { useTheme } from "./theme-provider";
 
 const favoritesStorageKey = "toolbox:favorites:v2";
 
+// One usage event per tool page load, shared across Strict Mode re-runs.
+const reportedSlugs = new Set<string>();
+
 export function ToolPageActions({ toolId, toolTitle }: { toolId: string; toolTitle: string }) {
   const [favorite, setFavorite] = useState(false);
   const { darkMode, toggleTheme } = useTheme();
@@ -23,6 +26,24 @@ export function ToolPageActions({ toolId, toolTitle }: { toolId: string; toolTit
       }
     }, 0);
     return () => window.clearTimeout(timer);
+  }, [toolId]);
+
+  // Popular-tools usage event: slug only, no user input (see docs/adr/0002).
+  // Silently disabled when NEXT_PUBLIC_STATS_URL is not configured.
+  useEffect(() => {
+    const statsUrl = process.env.NEXT_PUBLIC_STATS_URL;
+    if (!statsUrl || reportedSlugs.has(toolId)) return;
+    reportedSlugs.add(toolId);
+    try {
+      const payload = JSON.stringify({ slug: toolId });
+      if (typeof navigator.sendBeacon === "function") {
+        navigator.sendBeacon(`${statsUrl}/events`, new Blob([payload], { type: "text/plain" }));
+      } else {
+        void fetch(`${statsUrl}/events`, { body: payload, headers: { "Content-Type": "text/plain" }, keepalive: true, method: "POST" });
+      }
+    } catch {
+      // Reporting must never interfere with using the tool.
+    }
   }, [toolId]);
 
   const toggleFavorite = () => {
