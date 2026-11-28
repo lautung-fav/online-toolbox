@@ -4,9 +4,10 @@
 
 // ---------- SI 工程记数 ----------
 
-// 词头乘数表：k 与 K 同为 1e3、u/U/n/N/p/P 大小写并存；
+// 词头乘数表（唯一数据源，unit 工具的 select 选项按需取其子集）：
+// k 与 K 同为 1e3、u/U/n/N/p/P 大小写并存；
 // R/r（小数点简写）与 F/H/V/A/W/S（末尾单位）乘数为 1。
-const PFX_MULT: Record<string, number> = {
+export const SI_PREFIX_MULTIPLIERS: Record<string, number> = {
   T: 1e12,
   G: 1e9,
   M: 1e6,
@@ -30,8 +31,8 @@ const PFX_MULT: Record<string, number> = {
   S: 1,
 };
 
-// formatSI 词头阶梯：10^-12 … 10^12，T 封顶不升。
-const SI_PREFIXES: readonly { p: string; e: number }[] = [
+// formatSI 词头阶梯：10^-12 … 10^12，T 封顶不升（也是词头换算 select 选项的唯一数据源）。
+export const SI_PREFIXES: readonly { p: string; e: number }[] = [
   { p: "T", e: 12 },
   { p: "G", e: 9 },
   { p: "M", e: 6 },
@@ -63,7 +64,7 @@ export function parseSI(raw: string | null | undefined): number {
   if (decimal) text = `${decimal[1]}.${decimal[2]}`;
   const match = text.match(/^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)([TGMkKmuUnnpPRAWFVHS]?)(\d?)$/u);
   if (!match) return Number.NaN;
-  const multiplier = Object.prototype.hasOwnProperty.call(PFX_MULT, match[2]) ? PFX_MULT[match[2]] : Number.NaN;
+  const multiplier = Object.prototype.hasOwnProperty.call(SI_PREFIX_MULTIPLIERS, match[2]) ? SI_PREFIX_MULTIPLIERS[match[2]] : Number.NaN;
   if (!Number.isFinite(multiplier)) return Number.NaN;
   let value = Number.parseFloat(match[1]) * multiplier;
   // 中点写法：4k7 → 4*1e3 + 7*1e3/10
@@ -1331,7 +1332,16 @@ export function unescapeHtmlEntities(input: string): string {
 
 export type HttpCodeEntry = readonly [code: number, phrase: string, description: string];
 
-/** 35 条常用 HTTP 状态码：[状态码, 英文短语, 中文说明]，顺序与内容对齐本地版 app.js HTTP_CODES。 */
+/**
+ * 35 条常用 HTTP 状态码：[状态码, 英文短语, 中文说明]，顺序与内容对齐本地版 app.js HTTP_CODES。
+ *
+ * 双表分工（lautung/online-toolbox#24）：本表只作为本地电子工程版 http-status-codes 工具
+ * （src/components/tools/ee-tools.tsx）的移植数据源，与 src/lib/expanded-tool-utils.ts 的
+ * HTTP_STATUS_REFERENCES（远程既有 http-ref 工具的数据源）彼此独立、暂不合并——
+ * 两表 phrase 口径不同：本表沿用本地版 RFC 7231 时代短语（413 "Payload Too Large"、
+ * 422 "Unprocessable Entity"），远程表用现行 RFC 9110 短语（413 "Content Too Large"、
+ * 422 "Unprocessable Content"）；合并需改动远程既有工具的展示行为，见 #24。
+ */
 export const HTTP_CODES: readonly HttpCodeEntry[] = [
   [100, "Continue", "继续：已收到请求头，客户端应继续发送主体"],
   [101, "Switching Protocols", "切换协议（如升级 WebSocket）"],
