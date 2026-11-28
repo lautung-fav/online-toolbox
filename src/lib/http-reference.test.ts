@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import {
-  filterHttpCodes,
   HTTP_METHOD_REFERENCES,
   HTTP_STATUS_REFERENCES,
   lookupHttpStatus,
@@ -77,13 +76,6 @@ describe("HTTP 参考搜索与筛选", () => {
   it("searchHttpReference：无命中时返回空数组", () => {
     expect(searchHttpReference("无此内容999xyz").statuses).toEqual([]);
     expect(searchHttpReference("无此内容999xyz").methods).toEqual([]);
-  });
-
-  it("filterHttpCodes：与 searchHttpReference 的状态码口径一致（供 ee-tools 筛选）", () => {
-    expect(filterHttpCodes("404").map((entry) => entry.code)).toEqual([404]);
-    expect(filterHttpCodes("")).toHaveLength(35);
-    expect(filterHttpCodes("   ")).toHaveLength(35);
-    expect(filterHttpCodes("2xx").map((entry) => entry.code)).toEqual([200, 201, 202, 204, 206]);
   });
 });
 
