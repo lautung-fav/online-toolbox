@@ -973,6 +973,17 @@ export interface HttpMethodReference {
   description: string;
 }
 
+/**
+ * 远程既有 http-ref 工具（src/components/tools/expanded-text-tools.tsx 的 HttpReferenceTool）
+ * 的 HTTP 状态码参考表，短语为现行 RFC 9110 口径。
+ *
+ * 双表分工（lautung/online-toolbox#24）：本表与 src/lib/ee-utils.ts 的 HTTP_CODES
+ * （本地电子工程版 http-status-codes 工具的移植数据源）彼此独立、暂不合并——
+ * 两表 phrase 口径不同：本表用 RFC 9110 短语（413 "Content Too Large"、
+ * 422 "Unprocessable Content"），ee-utils 表沿用本地版 RFC 7231 时代短语
+ * （413 "Payload Too Large"、422 "Unprocessable Entity"）；合并需改动本工具的
+ * 展示行为，见 #24。
+ */
 export const HTTP_STATUS_REFERENCES: readonly HttpStatusReference[] = [
   { code: 100, phrase: "Continue", category: "1xx 信息", description: "请求的初始部分已收到，客户端可以继续发送。" },
   { code: 101, phrase: "Switching Protocols", category: "1xx 信息", description: "服务器同意切换协议。" },

@@ -1332,7 +1332,16 @@ export function unescapeHtmlEntities(input: string): string {
 
 export type HttpCodeEntry = readonly [code: number, phrase: string, description: string];
 
-/** 35 条常用 HTTP 状态码：[状态码, 英文短语, 中文说明]，顺序与内容对齐本地版 app.js HTTP_CODES。 */
+/**
+ * 35 条常用 HTTP 状态码：[状态码, 英文短语, 中文说明]，顺序与内容对齐本地版 app.js HTTP_CODES。
+ *
+ * 双表分工（lautung/online-toolbox#24）：本表只作为本地电子工程版 http-status-codes 工具
+ * （src/components/tools/ee-tools.tsx）的移植数据源，与 src/lib/expanded-tool-utils.ts 的
+ * HTTP_STATUS_REFERENCES（远程既有 http-ref 工具的数据源）彼此独立、暂不合并——
+ * 两表 phrase 口径不同：本表沿用本地版 RFC 7231 时代短语（413 "Payload Too Large"、
+ * 422 "Unprocessable Entity"），远程表用现行 RFC 9110 短语（413 "Content Too Large"、
+ * 422 "Unprocessable Content"）；合并需改动远程既有工具的展示行为，见 #24。
+ */
 export const HTTP_CODES: readonly HttpCodeEntry[] = [
   [100, "Continue", "继续：已收到请求头，客户端应继续发送主体"],
   [101, "Switching Protocols", "切换协议（如升级 WebSocket）"],
