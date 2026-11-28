@@ -1944,4 +1944,28 @@ export const expandedToolSeeds = [
     iconEmoji: "🔬",
     keywords: ["ieee754","ieee 754","float","float32","float64","floating point","浮点数","浮点数分解","符号","指数","尾数","精度","舍入误差","单精度","双精度","NaN","hex"],
   },
+  {
+    slug: "html-entities",
+    title: "HTML 实体转义",
+    description: "HTML 实体双向转义/还原·转义 & < > 引号五类字符·反转义支持命名、十进制与十六进制实体·&amp;lt; 不二次解码·非法码点原样保留",
+    categoryId: "ee",
+    iconEmoji: "⇌",
+    keywords: ["html entities","html entity","escape","unescape","entity","转义","反转义","实体","HTML实体","编码","解码","特殊字符","引号"],
+  },
+  {
+    slug: "http-status-codes",
+    title: "HTTP 状态码",
+    description: "1xx–5xx 35 条状态码速查·按状态码数字 / 英文短语 / 中文说明筛选·短语与含义对照表·含 418 茶壶彩蛋",
+    categoryId: "ee",
+    iconEmoji: "🌐",
+    keywords: ["http status","status code","http codes","状态码","HTTP状态码","HTTP状态码速查","404","500","301","302","418","redirect","重定向","接口","网络"],
+  },
+  {
+    slug: "ee-formulas",
+    title: "公式速查",
+    description: "电子工程常用公式参考页：欧姆定律·串并联·分压分流·RC/RL·电抗谐振·555·储能·PCB 线宽·AWG·常用常数与换算·封装功率与逻辑电平提示",
+    categoryId: "ee",
+    iconEmoji: "📐",
+    keywords: ["formula","formulas","reference","cheatsheet","公式","公式速查","速查表","欧姆定律","常数","换算","参考","谐振","时间常数"],
+  },
 ] as const satisfies readonly ExpandedToolSeed[];

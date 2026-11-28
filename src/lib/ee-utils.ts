@@ -1282,3 +1282,158 @@ export function solveFloat754(inputs: Float754Inputs): Float754Result {
   if (!any && !notes.length) notes.push({ text: "请输入十进制数值或 HEX（任一侧即可）。", warn: false });
   return { rows, notes };
 }
+
+// ---------- HTML 实体 ----------
+
+/**
+ * 转义 5 个 HTML 特殊字符：& < > " '。
+ * 单引号用数字实体 &#39;（与本地版一致），其余字符原样不动。
+ */
+export function escapeHtmlEntities(input: string): string {
+  return input.replace(/[&<>"']/g, (char) => {
+    if (char === "&") return "&amp;";
+    if (char === "<") return "&lt;";
+    if (char === ">") return "&gt;";
+    if (char === '"') return "&quot;";
+    return "&#39;";
+  });
+}
+
+/**
+ * 数字实体码点校验：0–0x10FFFF 且排除代理区 D800–DFFF；
+ * 非法时原样保留实体文本（raw）。
+ */
+export function safeFromCodePoint(n: number, raw: string): string {
+  if (Number.isFinite(n) && n >= 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff)) {
+    return String.fromCodePoint(n);
+  }
+  return raw;
+}
+
+/**
+ * 反转义：命名（lt/gt/quot/apos/nbsp）+ 十进制 &#N; + 十六进制 &#xH;。
+ * 最后才替换 &amp; → &，保证 &amp;lt; 保持字面 &lt;（不二次解码）。
+ * 本地版把 &nbsp; 还原为普通空格（不是 U+00A0），此处保持一致。
+ */
+export function unescapeHtmlEntities(input: string): string {
+  return input
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&#(\d+);/g, (raw, digits: string) => safeFromCodePoint(Number.parseInt(digits, 10), raw))
+    .replace(/&#[xX]([0-9a-fA-F]+);/g, (raw, hex: string) => safeFromCodePoint(Number.parseInt(hex, 16), raw))
+    .replace(/&amp;/g, "&");
+}
+
+// ---------- HTTP 状态码 ----------
+
+export type HttpCodeEntry = readonly [code: number, phrase: string, description: string];
+
+/** 35 条常用 HTTP 状态码：[状态码, 英文短语, 中文说明]，顺序与内容对齐本地版 app.js HTTP_CODES。 */
+export const HTTP_CODES: readonly HttpCodeEntry[] = [
+  [100, "Continue", "继续：已收到请求头，客户端应继续发送主体"],
+  [101, "Switching Protocols", "切换协议（如升级 WebSocket）"],
+  [200, "OK", "成功"],
+  [201, "Created", "已创建（POST/PUT 成功）"],
+  [202, "Accepted", "已接受，处理尚未完成"],
+  [204, "No Content", "成功但无返回体"],
+  [206, "Partial Content", "部分内容（Range 分段请求）"],
+  [301, "Moved Permanently", "永久重定向"],
+  [302, "Found", "临时重定向"],
+  [303, "See Other", "用 GET 访问其他 URI"],
+  [304, "Not Modified", "缓存仍有效"],
+  [307, "Temporary Redirect", "临时重定向（不改变方法）"],
+  [308, "Permanent Redirect", "永久重定向（不改变方法）"],
+  [400, "Bad Request", "请求语法错误"],
+  [401, "Unauthorized", "未认证（需要登录/凭据）"],
+  [403, "Forbidden", "已认证但无权限"],
+  [404, "Not Found", "资源不存在"],
+  [405, "Method Not Allowed", "HTTP 方法不支持"],
+  [408, "Request Timeout", "请求超时"],
+  [409, "Conflict", "状态冲突"],
+  [410, "Gone", "资源已永久删除"],
+  [413, "Payload Too Large", "请求体过大"],
+  [414, "URI Too Long", "URI 过长"],
+  [415, "Unsupported Media Type", "媒体类型不支持"],
+  [418, "I'm a teapot", "我是一个茶壶（彩蛋）"],
+  [422, "Unprocessable Entity", "语义错误（常用于校验失败）"],
+  [429, "Too Many Requests", "请求过多（限流）"],
+  [431, "Request Header Fields Too Large", "请求头过大"],
+  [451, "Unavailable For Legal Reasons", "因法律原因不可用"],
+  [500, "Internal Server Error", "服务器内部错误"],
+  [501, "Not Implemented", "未实现"],
+  [502, "Bad Gateway", "网关收到无效的上游响应"],
+  [503, "Service Unavailable", "服务暂不可用（过载/维护）"],
+  [504, "Gateway Timeout", "网关等待上游超时"],
+  [505, "HTTP Version Not Supported", "HTTP 版本不支持"],
+];
+
+/**
+ * 状态码筛选：按状态码数字 / 英文短语 / 中文说明的 toLowerCase includes；
+ * 空查询（含纯空白，trim 后为空）返回全表。
+ */
+export function filterHttpCodes(query: string): readonly HttpCodeEntry[] {
+  const f = query.trim().toLowerCase();
+  if (!f) return HTTP_CODES;
+  return HTTP_CODES.filter(([code, phrase, description]) =>
+    String(code).includes(f) || phrase.toLowerCase().includes(f) || description.toLowerCase().includes(f));
+}
+
+// ---------- 公式速查（内容型参考页数据） ----------
+
+export interface FormulaSegment {
+  text: string;
+  code: boolean;
+}
+
+export interface FormulaRow {
+  topic: string;
+  segments: readonly FormulaSegment[];
+}
+
+const seg = (text: string, code = false): FormulaSegment => ({ text, code });
+
+/** 11 行常用公式/常数/换算，内容对齐本地版 formulas.html 两列表格。 */
+export const EE_FORMULA_ROWS: readonly FormulaRow[] = [
+  { topic: "欧姆定律", segments: [seg("V = I·R", true), seg("，"), seg("P = V·I = I²R = V²/R", true)] },
+  { topic: "电阻串并联", segments: [seg("串联 R = R1+R2+…", true), seg("，"), seg("并联 R = R1·R2/(R1+R2)", true)] },
+  { topic: "分压 / 分流", segments: [seg("Vout = Vin·R2/(R1+R2)", true), seg("，"), seg("I1 = I·R2/(R1+R2)", true)] },
+  {
+    topic: "RC / RL",
+    segments: [seg("τ = RC（或 L/R）", true), seg("，"), seg("vc(t) = Vs·(1−e^(−t/τ))", true), seg("，"), seg("fc = 1/(2πRC)", true)],
+  },
+  {
+    topic: "电抗 / 谐振",
+    segments: [seg("Xc = 1/(2πfC)", true), seg("，"), seg("XL = 2πfL", true), seg("，"), seg("f0 = 1/(2π√(LC))", true)],
+  },
+  {
+    topic: "555 定时器",
+    segments: [seg("f = 1.44/((R1+2R2)·C)", true), seg("，"), seg("占空比 = (R1+R2)/(R1+2R2)", true), seg("，"), seg("单稳 t = 1.1RC", true)],
+  },
+  { topic: "储能", segments: [seg("E = ½CV²", true), seg("，"), seg("E = ½LI²", true), seg("，"), seg("Q = CV", true)] },
+  {
+    topic: "PCB 线宽（IPC-2221）",
+    segments: [seg("I = k·ΔT^0.44·A^0.725", true), seg("（外层 k=0.048，内层 k=0.024，A 单位 mil²）；1 oz 铜厚 ≈ 34.8 µm ≈ 1.37 mil")],
+  },
+  {
+    topic: "AWG 线规",
+    segments: [seg("d(mm) = 0.127·92^((36−n)/39)", true), seg("；铜 ρ(20°C) = 1.724×10⁻⁸ Ω·m；密度 8.96 g/cm³")],
+  },
+  {
+    topic: "常用常数",
+    segments: [seg("c = 3×10⁸ m/s；e = 1.602×10⁻¹⁹ C；k_B = 1.381×10⁻²³ J/K；V_T(300K) ≈ 26 mV；ε₀ = 8.854 pF/m；µ₀ = 4π×10⁻⁷ H/m")],
+  },
+  {
+    topic: "常用换算",
+    segments: [seg("1 mil = 25.4 µm；1 mm = 39.37 mil；1 oz 铜厚 ≈ 34.8 µm；ΔT(°F) = ΔT(°C) × 9/5")],
+  },
+];
+
+/** 表格外三条参考 note：封装功率 / 逻辑电平 / 小阻值采样电阻。 */
+export const EE_FORMULA_NOTES: readonly (readonly FormulaSegment[])[] = [
+  [seg("电阻封装常规功率（约）：0201 1/20W · 0402 1/16W · 0603 1/10W · 0805 1/8W · 1206 1/4W · 2512 1W。")],
+  [seg("逻辑电平（近似）：TTL@5V：V_IL 0.8 / V_IH 2.0；CMOS@5V：1.5 / 3.5；74HC：约 0.3·Vcc / 0.7·Vcc。")],
+  [seg("1 Ω 以下色环最低可表示 0.1 Ω（4 环）；小阻值请直接选 "), seg("R050", true), seg(" 等合金采样电阻。")],
+];

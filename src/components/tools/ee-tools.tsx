@@ -3,8 +3,13 @@
 import { useMemo, useState } from "react";
 import {
   DIGIT_COLORS,
+  EE_FORMULA_NOTES,
+  EE_FORMULA_ROWS,
+  escapeHtmlEntities,
+  filterHttpCodes,
   formatPercent,
   formatSI,
+  HTTP_CODES,
   RC_TAU_TABLE,
   solveAwg,
   solveBigint,
@@ -21,6 +26,7 @@ import {
   solveResistorForward,
   solveResistorReverse,
   solveTimer555,
+  unescapeHtmlEntities,
   type AwgResult,
   type BandColor,
   type BandSegment,
@@ -29,6 +35,7 @@ import {
   type DividerInputs,
   type DividerMode,
   type EnergyInputs,
+  type FormulaSegment,
   type LedInputs,
   type OhmInputs,
   type PcbTraceInputs,
@@ -55,6 +62,9 @@ export const EE_TOOL_IDS = [
   "bigint-calc",
   "bitwise-ops",
   "ieee754-inspect",
+  "html-entities",
+  "http-status-codes",
+  "ee-formulas",
 ] as const;
 
 export function EETools({ toolId }: { toolId: string }) {
@@ -72,6 +82,9 @@ export function EETools({ toolId }: { toolId: string }) {
   if (toolId === "bigint-calc") return <BigintCalcTool />;
   if (toolId === "bitwise-ops") return <BitwiseOpsTool />;
   if (toolId === "ieee754-inspect") return <Ieee754InspectTool />;
+  if (toolId === "html-entities") return <HtmlEntitiesTool />;
+  if (toolId === "http-status-codes") return <HttpStatusCodesTool />;
+  if (toolId === "ee-formulas") return <EeFormulasTool />;
   return null;
 }
 
@@ -1403,6 +1416,165 @@ function Ieee754InspectTool() {
           : <p key={note.text}>{note.text}</p>)}
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
+    </div>
+  );
+}
+
+// ---------- HTML 实体转义/还原 ----------
+
+const entityModeOptions: readonly { value: string; label: string }[] = [
+  { value: "enc", label: "转义" },
+  { value: "dec", label: "反转义" },
+];
+
+function HtmlEntitiesTool() {
+  const [mode, setMode] = useState("enc");
+  const [input, setInput] = useState('a < b && c > d "quoted"');
+  const output = useMemo(
+    () => (mode === "enc" ? escapeHtmlEntities(input) : unescapeHtmlEntities(input)),
+    [mode, input],
+  );
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <ToolLabel htmlFor="ent-mode">方向</ToolLabel>
+        <select
+          className="tool-select"
+          id="ent-mode"
+          onChange={(event) => setMode(event.target.value)}
+          value={mode}
+        >
+          {entityModeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <ToolLabel htmlFor="ent-in">输入</ToolLabel>
+        <textarea
+          className="tool-textarea"
+          id="ent-in"
+          onChange={(event) => setInput(event.target.value)}
+          rows={6}
+          value={input}
+        />
+        <p>{"双向转义常用 HTML 实体。转义仅处理 & < > \" ' 五个字符（单引号用数字实体 &#39;）；反转义同时支持命名、十进制（&#39;）与十六进制（&#x27;）形式；&amp; 最后替换，因此 &amp;lt; 保持字面 &lt; 不会被二次解码；越界或代理区码点原样保留。输入即时转换，全部在浏览器内完成。"}</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>输出</ToolLabel>
+        <pre className={`result-box ${output ? "" : "muted"}`}>{output || "转换结果会显示在这里。"}</pre>
+        <div className="match-item">
+          <strong>{mode === "enc" ? "转义规则" : "解码规则"}</strong>
+          <span> · {mode === "enc" ? "& < > \" ' → 实体" : "命名 + 数字/十六进制实体"}</span>
+        </div>
+        <div className="tool-actions"><CopyButton text={output} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- HTTP 状态码 ----------
+
+function HttpStatusCodesTool() {
+  const [query, setQuery] = useState("");
+  const list = useMemo(() => filterHttpCodes(query), [query]);
+  return (
+    <div className="tool-panel">
+      <ToolLabel htmlFor="http-filter">筛选（状态码 / 短语 / 说明）</ToolLabel>
+      <input
+        className="tool-input"
+        id="http-filter"
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="如 404 / redirect / 重定向"
+        value={query}
+      />
+      <p>当前显示 {list.length} / {HTTP_CODES.length} 条。覆盖 1xx–5xx 常用状态码，支持按状态码数字、英文短语或中文说明筛选（大小写不敏感）。</p>
+      {list.length ? (
+        <div className="resource-table-wrap">
+          <table className="resource-table">
+            <thead>
+              <tr><th>状态码</th><th>短语</th><th>说明</th></tr>
+            </thead>
+            <tbody>
+              {list.map(([code, phrase, description]) => (
+                <tr key={code}>
+                  <td>{code}</td>
+                  <td>{phrase}</td>
+                  <td style={{ whiteSpace: "normal" }}>{description}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <div className="result-box muted">没有匹配的状态码。试试 404、redirect 或 重定向。</div>
+      )}
+    </div>
+  );
+}
+
+// ---------- 公式速查（内容型参考页） ----------
+
+function FormulaCell({ segments }: { segments: readonly FormulaSegment[] }) {
+  return (
+    <td style={{ whiteSpace: "normal" }}>
+      {segments.map((segment, index) => segment.code
+        ? (
+          <code
+            key={`${index}:${segment.text}`}
+            style={{
+              background: "var(--surface-subtle)",
+              border: "1px solid var(--line)",
+              borderRadius: 4,
+              fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+              fontSize: 12,
+              padding: "1px 5px",
+            }}
+          >
+            {segment.text}
+          </code>
+        )
+        : <span key={`${index}:${segment.text}`}>{segment.text}</span>)}
+    </td>
+  );
+}
+
+function EeFormulasTool() {
+  return (
+    <div className="tool-panel">
+      <p>最常用的公式、常数与速查表，离开计算器也能用。内容型参考页：无需输入、无计算状态，正式设计请以器件数据手册与相关标准为准。</p>
+      <div className="resource-table-wrap">
+        <table className="resource-table">
+          <thead>
+            <tr><th>主题</th><th>公式 / 数据</th></tr>
+          </thead>
+          <tbody>
+            {EE_FORMULA_ROWS.map((row) => (
+              <tr key={row.topic}>
+                <td>{row.topic}</td>
+                <FormulaCell segments={row.segments} />
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {EE_FORMULA_NOTES.map((segments, index) => (
+        <p key={index}>
+          {segments.map((segment, segmentIndex) => segment.code
+            ? (
+              <code
+                key={`${segmentIndex}:${segment.text}`}
+                style={{
+                  background: "var(--surface-subtle)",
+                  border: "1px solid var(--line)",
+                  borderRadius: 4,
+                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+                  fontSize: 12,
+                  padding: "1px 5px",
+                }}
+              >
+                {segment.text}
+              </code>
+            )
+            : <span key={`${segmentIndex}:${segment.text}`}>{segment.text}</span>)}
+        </p>
+      ))}
     </div>
   );
 }
