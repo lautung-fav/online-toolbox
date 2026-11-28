@@ -4,6 +4,11 @@ import {
   bestDividerPairs,
   decadeExpand,
   DIGIT_COLORS,
+  EE_FORMULA_NOTES,
+  EE_FORMULA_ROWS,
+  escapeHtmlEntities,
+  filterHttpCodes,
+  HTTP_CODES,
   E12,
   E24,
   E6,
@@ -40,6 +45,7 @@ import {
   solveTimer555,
   TC_DIGIT,
   tolColor,
+  unescapeHtmlEntities,
   valueToBands,
   type BitopsInputs,
   type ToolRow,
@@ -1441,5 +1447,143 @@ describe("ee-utils IEEE 754：solveFloat754", () => {
     ]);
     // "nan" 大小写不敏感地按 NaN 接受
     expect(solveFloat754({ num: "nan", hex32: "", hex64: "" }).rows[2].value).toBe("NaN");
+  });
+});
+
+describe("HTML 实体转义/还原", () => {
+  it("转义默认样例：五个特殊字符全部处理，单引号用数字实体 &#39;", () => {
+    expect(escapeHtmlEntities('a < b && c > d "quoted"')).toBe(
+      "a &lt; b &amp;&amp; c &gt; d &quot;quoted&quot;",
+    );
+    expect(escapeHtmlEntities("it's")).toBe("it&#39;s");
+    expect(escapeHtmlEntities('<div class="x">&</div>')).toBe(
+      "&lt;div class=&quot;x&quot;&gt;&amp;&lt;/div&gt;",
+    );
+    // 其余字符（含中文、emoji）原样不动
+    expect(escapeHtmlEntities("你好 EE 🙂")).toBe("你好 EE 🙂");
+    expect(escapeHtmlEntities("")).toBe("");
+  });
+
+  it("反转义：命名 + 十进制 + 十六进制实体", () => {
+    expect(unescapeHtmlEntities("&lt;p&gt; &quot;q&quot; &apos;a&apos;")).toBe(`<p> "q" 'a'`);
+    // 本地版把 &nbsp; 还原为普通空格（不是 U+00A0）
+    expect(unescapeHtmlEntities("A&nbsp;B")).toBe("A B");
+    expect(unescapeHtmlEntities("&#65;&#x41;&#x27;&#39;")).toBe("AA''");
+    expect(unescapeHtmlEntities("中文 &#20013; &#x4E2D;")).toBe("中文 中 中");
+    // 非 BMP 码点（代理对）也可还原
+    expect(unescapeHtmlEntities("&#x1F600;")).toBe("\u{1F600}");
+  });
+
+  it("反转义最后替换 &amp;：&amp;lt; 保持字面 &lt;，不二次解码", () => {
+    expect(unescapeHtmlEntities("&amp;lt;")).toBe("&lt;");
+    expect(unescapeHtmlEntities("&amp;#65;")).toBe("&#65;");
+    expect(unescapeHtmlEntities("&amp;")).toBe("&");
+  });
+
+  it("非法码点原样保留：越界（>0x10FFFF）与代理区（D800–DFFF）", () => {
+    expect(unescapeHtmlEntities("&#55296;")).toBe("&#55296;"); // 0xD800 代理区下界
+    expect(unescapeHtmlEntities("&#57343;")).toBe("&#57343;"); // 0xDFFF 代理区上界
+    expect(unescapeHtmlEntities("&#1114112;")).toBe("&#1114112;"); // 0x10FFFF + 1
+    expect(unescapeHtmlEntities("&#x110000;")).toBe("&#x110000;");
+    expect(unescapeHtmlEntities("&#99999999999999999999;")).toBe("&#99999999999999999999;");
+    expect(unescapeHtmlEntities("&#xGG;")).toBe("&#xGG;"); // 非十六进制不匹配
+    // 边界上的合法码点正常还原
+    expect(unescapeHtmlEntities("&#0;")).toBe("\u0000");
+    expect(unescapeHtmlEntities("&#1114111;")).toBe("\u{10FFFF}");
+    expect(unescapeHtmlEntities("&#x10FFFF;")).toBe("\u{10FFFF}");
+  });
+
+  it("escape → unescape 双向 round-trip", () => {
+    const samples = [
+      'a < b && c > d "quoted"',
+      "it's",
+      "<script>alert(1)</script>",
+      "中文 & 特殊字符 🎛️",
+      "",
+    ];
+    for (const sample of samples) {
+      expect(unescapeHtmlEntities(escapeHtmlEntities(sample))).toBe(sample);
+    }
+  });
+});
+
+describe("HTTP 状态码", () => {
+  it("HTTP_CODES 共 35 条，码点顺序与本地版一致", () => {
+    expect(HTTP_CODES).toHaveLength(35);
+    expect(HTTP_CODES.map(([code]) => code)).toEqual([
+      100, 101, 200, 201, 202, 204, 206, 301, 302, 303, 304, 307, 308, 400, 401, 403, 404, 405,
+      408, 409, 410, 413, 414, 415, 418, 422, 429, 431, 451, 500, 501, 502, 503, 504, 505,
+    ]);
+  });
+
+  it("关键条目内容与本地版一致（首条、418 彩蛋、451、末条）", () => {
+    expect(HTTP_CODES[0]).toEqual([100, "Continue", "继续：已收到请求头，客户端应继续发送主体"]);
+    expect(HTTP_CODES).toContainEqual([418, "I'm a teapot", "我是一个茶壶（彩蛋）"]);
+    expect(HTTP_CODES).toContainEqual([451, "Unavailable For Legal Reasons", "因法律原因不可用"]);
+    expect(HTTP_CODES[HTTP_CODES.length - 1]).toEqual([
+      505, "HTTP Version Not Supported", "HTTP 版本不支持",
+    ]);
+  });
+
+  it("筛选：数字 / 英文短语 / 中文说明，大小写不敏感", () => {
+    expect(filterHttpCodes("404").map(([code]) => code)).toEqual([404]);
+    expect(filterHttpCodes("not found").map(([code]) => code)).toEqual([404]);
+    expect(filterHttpCodes("TEAPOT").map(([code]) => code)).toEqual([418]);
+    expect(filterHttpCodes("重定向").map(([code]) => code)).toEqual([301, 302, 307, 308]);
+    expect(filterHttpCodes("redirect").map(([code]) => code)).toEqual([307, 308]);
+    expect(filterHttpCodes("限流").map(([code]) => code)).toEqual([429]);
+    expect(filterHttpCodes("40").map(([code]) => code)).toEqual([
+      400, 401, 403, 404, 405, 408, 409,
+    ]);
+  });
+
+  it("空查询（含纯空白）返回全表；2xx 无命中（与本地版一致）", () => {
+    expect(filterHttpCodes("")).toHaveLength(35);
+    expect(filterHttpCodes("   ")).toHaveLength(35);
+    expect(filterHttpCodes("2xx")).toEqual([]);
+  });
+});
+
+describe("公式速查数据", () => {
+  it("11 个主题与本地版公式页一致", () => {
+    expect(EE_FORMULA_ROWS).toHaveLength(11);
+    expect(EE_FORMULA_ROWS.map((row) => row.topic)).toEqual([
+      "欧姆定律",
+      "电阻串并联",
+      "分压 / 分流",
+      "RC / RL",
+      "电抗 / 谐振",
+      "555 定时器",
+      "储能",
+      "PCB 线宽（IPC-2221）",
+      "AWG 线规",
+      "常用常数",
+      "常用换算",
+    ]);
+  });
+
+  it("关键公式与数据内容存在", () => {
+    const all = EE_FORMULA_ROWS.map((row) => row.segments.map((segment) => segment.text).join("")).join("\n");
+    expect(all).toContain("V = I·R");
+    expect(all).toContain("P = V·I = I²R = V²/R");
+    expect(all).toContain("Vout = Vin·R2/(R1+R2)");
+    expect(all).toContain("fc = 1/(2πRC)");
+    expect(all).toContain("f0 = 1/(2π√(LC))");
+    expect(all).toContain("f = 1.44/((R1+2R2)·C)");
+    expect(all).toContain("E = ½CV²");
+    expect(all).toContain("I = k·ΔT^0.44·A^0.725");
+    expect(all).toContain("0.127·92^((36−n)/39)");
+    expect(all).toContain("V_T(300K) ≈ 26 mV");
+    expect(all).toContain("1 mil = 25.4 µm");
+  });
+
+  it("三条 note：封装功率 / 逻辑电平 / 小阻值采样电阻（R050 为代码段）", () => {
+    expect(EE_FORMULA_NOTES).toHaveLength(3);
+    const notes = EE_FORMULA_NOTES.map((segments) => segments.map((segment) => segment.text).join(""));
+    expect(notes[0]).toContain("0201 1/20W");
+    expect(notes[0]).toContain("2512 1W");
+    expect(notes[1]).toContain("74HC");
+    expect(notes[2]).toContain("R050");
+    expect(EE_FORMULA_NOTES[2].some((segment) => segment.code && segment.text === "R050")).toBe(true);
   });
 });
