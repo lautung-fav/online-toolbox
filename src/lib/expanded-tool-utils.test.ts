@@ -25,6 +25,7 @@ import {
   generateUuidV4,
   hashText,
   md5Hex,
+  jsonHighlightTokens,
   jsonToSchema,
   parseChmodMode,
   parseDelimitedText,
@@ -184,5 +185,72 @@ describe("expanded tool utilities overlap gaps (ticket #19)", () => {
     expect(transformUrlText("a+b", "decode-component")).toBe("a+b");
     expect(transformUrlText("a+b%20c", "decode-uri", true)).toBe("a b c");
     expect(transformUrlText("a+b", "encode-component", true)).toBe("a%2Bb");
+  });
+});
+
+// ticket #21a JSON 语法高亮：对齐本地版 jsonHighlight 五类着色语义（key/str/num/bool/null + plain）
+describe("json highlight tokens (ticket #21a)", () => {
+  it("classifies keys, strings, numbers, booleans and null in formatted JSON output", () => {
+    const tokens = jsonHighlightTokens('{\n  "name": "工具箱",\n  "count": 42,\n  "ok": true,\n  "missing": null\n}');
+    expect(tokens).toEqual([
+      { text: "{\n  ", kind: "plain" },
+      { text: '"name":', kind: "key" },
+      { text: " ", kind: "plain" },
+      { text: '"工具箱"', kind: "str" },
+      { text: ",\n  ", kind: "plain" },
+      { text: '"count":', kind: "key" },
+      { text: " ", kind: "plain" },
+      { text: "42", kind: "num" },
+      { text: ",\n  ", kind: "plain" },
+      { text: '"ok":', kind: "key" },
+      { text: " ", kind: "plain" },
+      { text: "true", kind: "bool" },
+      { text: ",\n  ", kind: "plain" },
+      { text: '"missing":', kind: "key" },
+      { text: " ", kind: "plain" },
+      { text: "null", kind: "null" },
+      { text: "\n}", kind: "plain" },
+    ]);
+  });
+
+  it("keeps escape sequences and non-ASCII keys inside a single token", () => {
+    const tokens = jsonHighlightTokens('{"a":"he said \\"hi\\"\\nnext","工具":"\\u5de5\\u5177"}');
+    expect(tokens).toEqual([
+      { text: "{", kind: "plain" },
+      { text: '"a":', kind: "key" },
+      { text: '"he said \\"hi\\"\\nnext"', kind: "str" },
+      { text: ",", kind: "plain" },
+      { text: '"工具":', kind: "key" },
+      { text: '"\\u5de5\\u5177"', kind: "str" },
+      { text: "}", kind: "plain" },
+    ]);
+  });
+
+  it("splits exponent and negative numbers without losing plain punctuation", () => {
+    expect(jsonHighlightTokens("[1.5e10,-2.3E-4,0.5e+2]")).toEqual([
+      { text: "[", kind: "plain" },
+      { text: "1.5e10", kind: "num" },
+      { text: ",", kind: "plain" },
+      { text: "-2.3E-4", kind: "num" },
+      { text: ",", kind: "plain" },
+      { text: "0.5e+2", kind: "num" },
+      { text: "]", kind: "plain" },
+    ]);
+  });
+
+  it("handles nested structures, keeps tokens lossless and degrades on non-JSON text", () => {
+    const nested = '{"o":{"arr":[1,true,null,"x"],"empty":{}}}';
+    const tokens = jsonHighlightTokens(nested);
+    expect(tokens.map(({ text }) => text).join("")).toBe(nested);
+    expect(tokens.filter(({ kind }) => kind !== "plain")).toEqual([
+      { text: '"o":', kind: "key" },
+      { text: '"arr":', kind: "key" },
+      { text: "1", kind: "num" },
+      { text: "true", kind: "bool" },
+      { text: "null", kind: "null" },
+      { text: '"x"', kind: "str" },
+      { text: '"empty":', kind: "key" },
+    ]);
+    expect(jsonHighlightTokens("not json at all")).toEqual([{ text: "not json at all", kind: "plain" }]);
   });
 });

@@ -45,6 +45,39 @@ export function formatJsonText(input: string, compact = false, indent = 2): stri
   return JSON.stringify(value, null, compact ? undefined : indent);
 }
 
+// ticket #21a：JSON 语法高亮 token 拆分。对齐本地版 jsonHighlight 的五类着色语义：
+// 字符串后跟 ":" 为 key，否则 str；true/false→bool；null→null；数字→num；其余 plain。
+// 拆分无损（tokens 拼接恒等于原串），渲染层用 React span 着色，避免 HTML 字符串拼接注入。
+export type JsonHighlightTokenKind = "key" | "str" | "num" | "bool" | "null" | "plain";
+
+export interface JsonHighlightToken {
+  text: string;
+  kind: JsonHighlightTokenKind;
+}
+
+const JSON_TOKEN_PATTERN = /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(?:\s*:)?|\b(?:true|false)\b|\bnull\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g;
+
+function classifyJsonToken(raw: string): JsonHighlightTokenKind {
+  if (raw.startsWith('"')) return /:$/.test(raw) ? "key" : "str";
+  if (raw === "true" || raw === "false") return "bool";
+  if (raw === "null") return "null";
+  return "num";
+}
+
+export function jsonHighlightTokens(json: string): JsonHighlightToken[] {
+  const tokens: JsonHighlightToken[] = [];
+  let cursor = 0;
+  JSON_TOKEN_PATTERN.lastIndex = 0;
+  for (let match = JSON_TOKEN_PATTERN.exec(json); match !== null; match = JSON_TOKEN_PATTERN.exec(json)) {
+    if (match.index > cursor) tokens.push({ text: json.slice(cursor, match.index), kind: "plain" });
+    const { 0: raw, index } = match;
+    tokens.push({ text: raw, kind: classifyJsonToken(raw) });
+    cursor = index + raw.length;
+  }
+  if (cursor < json.length) tokens.push({ text: json.slice(cursor), kind: "plain" });
+  return tokens;
+}
+
 export interface NdjsonRecord {
   line: number;
   value: unknown;
