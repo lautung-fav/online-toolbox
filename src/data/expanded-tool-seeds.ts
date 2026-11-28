@@ -1920,4 +1920,28 @@ export const expandedToolSeeds = [
     iconEmoji: "🪢",
     keywords: ["awg","wire gauge","wire","线规","线径","截面积","铜阻","铜重","电线","导线","载流量"],
   },
+  {
+    slug: "bigint-calc",
+    title: "大整数运算",
+    description: "任意精度 BigInt 加/减/乘/整除/取模/幂·十进制与 0x/0b/0o 前缀·千位分组与十六进制·位数统计·除零/指数/超长边界提示",
+    categoryId: "ee",
+    iconEmoji: "🧮",
+    keywords: ["bigint","big integer","bignum","大整数","大整数运算","任意精度","高精度计算","整除","取模","幂运算","十六进制"],
+  },
+  {
+    slug: "bitwise-ops",
+    title: "位运算",
+    description: "AND/OR/XOR/NOT 与 << / >> / >>> 移位·8/16/32/64 位宽·16/10/2/8 进制输入·补码十进制·4 位分组二进制·掩码截断",
+    categoryId: "ee",
+    iconEmoji: "⚙️",
+    keywords: ["bitwise","bit ops","bitwise ops","位运算","与或非","异或","按位与","按位或","取反","移位","左移","右移","掩码","补码","寄存器","bit"],
+  },
+  {
+    slug: "ieee754-inspect",
+    title: "IEEE 754 分解",
+    description: "浮点数 ↔ 符号/指数/尾数·float32/float64 HEX 双向·实际表示值揭示舍入误差·规格化/非规格化/零/无穷/NaN 分类·小端内存字节",
+    categoryId: "ee",
+    iconEmoji: "🔬",
+    keywords: ["ieee754","ieee 754","float","float32","float64","floating point","浮点数","浮点数分解","符号","指数","尾数","精度","舍入误差","单精度","双精度","NaN","hex"],
+  },
 ] as const satisfies readonly ExpandedToolSeed[];

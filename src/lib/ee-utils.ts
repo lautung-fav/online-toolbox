@@ -979,3 +979,306 @@ export function solveReactance(inputs: ReactanceInputs): ReactanceResult {
   if (!rows.length) notes.push({ text: "请输入频率 f，以及 C / L（可再加串联 R）。", warn: false });
   return { rows, notes };
 }
+
+// ---------- 大整数运算（自包含 section，不依赖 SI 函数库；对齐本地 toolBigint，app.js:634-668、797-836） ----------
+
+/**
+ * 数字分组：每 size 位插入一个空格，负号前置（结果千位分组 / 十六进制 4 位分组共用）。
+ * 语义对齐本地版 groupDigits（app.js:634-640）。
+ */
+export function groupDigits(text: string, size: number): string {
+  let body = text;
+  let negative = false;
+  if (body.startsWith("-")) {
+    negative = true;
+    body = body.slice(1);
+  }
+  let out = "";
+  while (body.length > size) {
+    out = ` ${body.slice(-size)}${out}`;
+    body = body.slice(0, -size);
+  }
+  return `${negative ? "-" : ""}${body}${out}`;
+}
+
+/**
+ * 大整数操作数解析：去空白与下划线，支持 +/-、0x/0b/0o 前缀与十进制；非法或空返回 null。
+ * 语义对齐本地版 parseBigPrefixed（app.js:663-679）。
+ * 有意偏差：本地版对负号 + 前缀（如 "-0x10"）会因 BigInt("-0x10") 抛出未捕获的 SyntaxError，
+ * 输入处理中断、结果区停滞；移植改为显式拼接符号后解析，返回正确值（覆盖笔记 §3.12「支持 +/-」的声明）。
+ */
+export function parseBigPrefixed(raw: string | null | undefined): bigint | null {
+  if (raw === null || raw === undefined) return null;
+  const text = raw.trim().replace(/[\s_]/gu, "").toLowerCase();
+  if (!text) return null;
+  let sign = "";
+  let body = text;
+  if (body[0] === "-" || body[0] === "+") {
+    sign = body[0] === "-" ? "-" : "";
+    body = body.slice(1);
+  }
+  const prefixed = body.match(/^(0x[0-9a-f]+|0b[01]+|0o[0-7]+)$/u);
+  if (prefixed) {
+    try {
+      // BigInt("−0x…") 在 V8 会抛 SyntaxError，须先解析无符号幅值再取负
+      const magnitude = BigInt(prefixed[1]);
+      return sign ? -magnitude : magnitude;
+    } catch {
+      return null;
+    }
+  }
+  if (/^\d+$/u.test(body)) return BigInt(`${sign}${body}`);
+  return null;
+}
+
+export type BigintOp = "add" | "sub" | "mul" | "div" | "mod" | "pow";
+
+export interface BigintResult {
+  rows: ToolRow[];
+  notes: ToolNote[];
+}
+
+/** bigint → 「0x + 4 位分组大写」，负号前置（本地版 toolBigint 的十六进制行格式）。 */
+function formatBigHex(value: bigint): string {
+  const negative = value < BigInt(0);
+  const magnitude = (negative ? -value : value).toString(16).toUpperCase();
+  return `${negative ? "-" : ""}0x${groupDigits(magnitude, 4)}`;
+}
+
+/**
+ * 任意精度大整数运算：add/sub/mul/div(整除)/mod/pow。
+ * 边界对齐本地版（app.js:797-836）：div/mod 除(模)数为 0、pow 负指数、指数 >4096、
+ * 结果（含负号）超 20000 位各自提示；对超宽 pow 先按 10^((位数−1)·指数)+1 的下界提前判定，
+ * 输出与本地版一致且避免浏览器长时间卡死。
+ */
+export function solveBigint(aRaw: string, op: BigintOp, bRaw: string): BigintResult {
+  const a = parseBigPrefixed(aRaw);
+  const b = parseBigPrefixed(bRaw);
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+  if (a === null || b === null) {
+    notes.push({ text: "操作数无法解析（支持十进制与 0x/0b/0o 前缀）。", warn: true });
+    return { rows, notes };
+  }
+
+  let result: bigint | null = null;
+  let errorMessage: string | null = null;
+  if (op === "add") result = a + b;
+  else if (op === "sub") result = a - b;
+  else if (op === "mul") result = a * b;
+  else if (op === "div") {
+    if (b === BigInt(0)) errorMessage = "除数为 0。";
+    else result = a / b;
+  } else if (op === "mod") {
+    if (b === BigInt(0)) errorMessage = "模数为 0。";
+    else result = a % b;
+  } else if (b < BigInt(0)) {
+    errorMessage = "不支持负指数。";
+  } else if (b > BigInt(4096)) {
+    errorMessage = "指数过大（≤ 4096）。";
+  } else {
+    // 提前判定：|a| ≥ 10^(d−1) ⇒ |a^b| ≥ 10^((d−1)·b)，位数下界 (d−1)·b + 1（d 为 |a| 十进制位数）
+    const digitCount = (a < BigInt(0) ? -a : a).toString(10).length;
+    if ((digitCount - 1) * Number(b) + 1 > 20000) {
+      errorMessage = "结果位数过大，已放弃显示。";
+    } else {
+      const powered = a ** b;
+      // 本地版按含负号的字符串长度计数
+      if (powered.toString(10).length > 20000) errorMessage = "结果位数过大，已放弃显示。";
+      else result = powered;
+    }
+  }
+
+  if (result === null) {
+    notes.push({ text: `✗ ${errorMessage ?? "无法计算。"}`, warn: true });
+    return { rows, notes };
+  }
+  rows.push({ label: "结果（十进制）", value: groupDigits(result.toString(10), 3) });
+  rows.push({ label: "结果（十六进制）", value: formatBigHex(result) });
+  rows.push({ label: "结果位数（十进制）", value: `${result.toString(10).replace("-", "").length} 位` });
+  return { rows, notes };
+}
+
+// ---------- 位运算（自包含 section；对齐本地 toolBitops，app.js:642-661、710-740） ----------
+
+/**
+ * 按进制解析位运算操作数：去空白与下划线，前缀按所选进制剥除（16→0x、2→0b、8→0o），非法返回 null。
+ * 语义对齐本地版 parseBigInt（app.js:642-661）。
+ */
+export function parseBigIntRadix(raw: string | null | undefined, base: number): bigint | null {
+  if (raw === null || raw === undefined) return null;
+  let text = raw.trim().replace(/[\s_]/gu, "").toLowerCase();
+  if (!text) return null;
+  let negative = false;
+  if (text[0] === "-") {
+    negative = true;
+    text = text.slice(1);
+  } else if (text[0] === "+") {
+    text = text.slice(1);
+  }
+  if (base === 16 && text.startsWith("0x")) text = text.slice(2);
+  else if (base === 2 && text.startsWith("0b")) text = text.slice(2);
+  else if (base === 8 && text.startsWith("0o")) text = text.slice(2);
+  if (!/^[0-9a-z]+$/u.test(text)) return null;
+  let value = BigInt(0);
+  const baseBig = BigInt(base);
+  for (const char of text) {
+    const digit = Number.parseInt(char, 36);
+    if (!Number.isFinite(digit) || digit >= base) return null;
+    value = value * baseBig + BigInt(digit);
+  }
+  return negative ? -value : value;
+}
+
+export interface BitopsInputs {
+  a: string;
+  aBase: number;
+  b: string;
+  bBase: number;
+  width: number;
+  /** 移位量原始输入；clamp 到 0–128，非数字按 0。 */
+  shift: string;
+}
+
+export interface BitopsResult {
+  rows: ToolRow[];
+  notes: ToolNote[];
+}
+
+/**
+ * 位运算七行：AND / OR / XOR / NOT / << / >>（算术）/ >>>（逻辑）。
+ * 输入先按 w 位掩码截断（负数回绕为补码位型），每行输出 0x…大写（补零到 w/4 位）·
+ * 补码十进制 · 4 位分组二进制。语义对齐本地版 toolBitops（app.js:710-740）。
+ */
+export function solveBitops(inputs: BitopsInputs): BitopsResult {
+  const width = inputs.width;
+  const shift = Math.max(0, Math.min(128, Number.parseInt(inputs.shift, 10) || 0));
+  const mod = BigInt(1) << BigInt(width);
+  const half = mod >> BigInt(1);
+  const mask = mod - BigInt(1);
+  const a = parseBigIntRadix(inputs.a, inputs.aBase);
+  const b = parseBigIntRadix(inputs.b, inputs.bBase);
+
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+  if (a === null || b === null) {
+    notes.push({ text: "操作数无法解析。", warn: true });
+    return { rows, notes };
+  }
+
+  const toUnsigned = (value: bigint) => ((value % mod) + mod) % mod;
+  const toSigned = (unsigned: bigint) => (unsigned >= half ? unsigned - mod : unsigned);
+  const ua = toUnsigned(a);
+  const ub = toUnsigned(b);
+
+  const show = (label: string, unsigned: bigint) => {
+    const hex = `0x${unsigned.toString(16).toUpperCase().padStart(width / 4, "0")}`;
+    const bin = groupDigits(unsigned.toString(2).padStart(width, "0"), 4);
+    rows.push({ label, value: `${hex} · ${toSigned(unsigned)} · ${bin}B` });
+  };
+
+  show("A AND B", ua & ub);
+  show("A OR B", ua | ub);
+  show("A XOR B", ua ^ ub);
+  show("NOT A", ~ua & mask);
+  const shiftBig = BigInt(shift);
+  show(`A << ${shift}`, (ua << shiftBig) & mask);
+  show(`A >> ${shift}（算术）`, toUnsigned(toSigned(ua) >> shiftBig));
+  show(`A >>> ${shift}（逻辑）`, ua >> shiftBig);
+  notes.push({ text: `输入已按 ${width} 位掩码截断；十进制列为补码（有符号）解释。`, warn: false });
+  return { rows, notes };
+}
+
+// ---------- IEEE 754（自包含 section；对齐本地 toolFloat，app.js:742-795） ----------
+
+/** 浮点值 → 显示文本：NaN / ±Infinity 特判，其余走最短十进制表示（本地版 fmtFloat）。 */
+export function formatFloatValue(value: number): string {
+  if (Number.isNaN(value)) return "NaN";
+  if (!Number.isFinite(value)) return value > 0 ? "Infinity" : "-Infinity";
+  return String(value);
+}
+
+export interface Float754Inputs {
+  num: string;
+  hex32: string;
+  hex64: string;
+}
+
+export interface Float754Result {
+  rows: ToolRow[];
+  notes: ToolNote[];
+}
+
+/**
+ * IEEE 754 分解：十进制数值（接受 "nan"）→ float32/float64 位型、float32 实际表示值、
+ * 符号/指数/尾数拆解与分类（规格化/非规格化/零/无穷/NaN）、float32 小端内存字节；
+ * HEX 路径位注入反向得值。语义对齐本地版 toolFloat（app.js:742-795）。
+ * 有意偏差：本地版 HEX 合法性正则 ^0x?… 要求首字符为 "0"（形如 "4048F5C3" 的裸值，
+ * 含输入框 placeholder 示例本身，会被误判无效）；移植改为可选 0x 前缀 ^(?:0x)?…，
+ * 本地版全部合法输入依旧合法，另接受裸十六进制。
+ */
+export function solveFloat754(inputs: Float754Inputs): Float754Result {
+  const numRaw = inputs.num.trim();
+  const hex32 = inputs.hex32.trim();
+  const hex64 = inputs.hex64.trim();
+
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+  let any = false;
+
+  if (numRaw !== "") {
+    const x = Number(numRaw);
+    if (!Number.isNaN(x) || /^nan$/iu.test(numRaw)) {
+      any = true;
+      const f32 = new Float32Array(1);
+      f32[0] = x;
+      const u32 = new Uint32Array(f32.buffer)[0];
+      const f64 = new Float64Array(1);
+      f64[0] = x;
+      const u64 = new BigUint64Array(f64.buffer)[0];
+      rows.push({ label: "float32 HEX", value: u32.toString(16).toUpperCase().padStart(8, "0") });
+      rows.push({ label: "float64 HEX", value: u64.toString(16).toUpperCase().padStart(16, "0") });
+      rows.push({ label: "float32 实际表示值", value: formatFloatValue(f32[0]) });
+      const sign = (u32 >>> 31) === 1 ? "-" : "+";
+      const exponent = (u32 >>> 23) & 0xff;
+      const mantissa = u32 & 0x7fffff;
+      let kind = "规格化数";
+      if (exponent === 0xff) kind = mantissa === 0 ? "无穷大" : "NaN";
+      else if (exponent === 0) kind = mantissa === 0 ? "零" : "非规格化数";
+      rows.push({
+        label: "float32 拆解",
+        value: `${kind} · 符号 ${sign} · 指数 ${exponent} · 尾数 0x${mantissa.toString(16).toUpperCase().padStart(6, "0")}`,
+      });
+      const littleEndian = [u32 & 0xff, (u32 >>> 8) & 0xff, (u32 >>> 16) & 0xff, (u32 >>> 24) & 0xff]
+        .map((byte) => byte.toString(16).padStart(2, "0").toUpperCase())
+        .join(" ");
+      rows.push({ label: "float32 内存字节（小端）", value: littleEndian });
+    } else {
+      notes.push({ text: "无法解析数值。", warn: true });
+    }
+  }
+  if (hex32 !== "") {
+    if (/^(?:0x)?[0-9a-f]{1,8}$/iu.test(hex32)) {
+      any = true;
+      const u = Number(BigInt(`0x${hex32.replace(/^0x/iu, "")}`));
+      const f32 = new Float32Array(1);
+      new Uint32Array(f32.buffer)[0] = u;
+      rows.push({ label: "HEX → float32 值", value: formatFloatValue(f32[0]) });
+    } else {
+      notes.push({ text: "float32 HEX 格式无效（应为 ≤8 位十六进制）。", warn: true });
+    }
+  }
+  if (hex64 !== "") {
+    if (/^(?:0x)?[0-9a-f]{1,16}$/iu.test(hex64)) {
+      any = true;
+      const u = BigInt(`0x${hex64.replace(/^0x/iu, "")}`);
+      const f64 = new Float64Array(1);
+      new BigUint64Array(f64.buffer)[0] = u;
+      rows.push({ label: "HEX → float64 值", value: formatFloatValue(f64[0]) });
+    } else {
+      notes.push({ text: "float64 HEX 格式无效（应为 ≤16 位十六进制）。", warn: true });
+    }
+  }
+  if (!any && !notes.length) notes.push({ text: "请输入十进制数值或 HEX（任一侧即可）。", warn: false });
+  return { rows, notes };
+}

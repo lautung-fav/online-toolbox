@@ -7,9 +7,12 @@ import {
   formatSI,
   RC_TAU_TABLE,
   solveAwg,
+  solveBigint,
+  solveBitops,
   solveDivider,
   solveEnergy,
   solveEseries,
+  solveFloat754,
   solveLed,
   solveOhm,
   solvePcbTrace,
@@ -21,6 +24,8 @@ import {
   type AwgResult,
   type BandColor,
   type BandSegment,
+  type BigintOp,
+  type BitopsInputs,
   type DividerInputs,
   type DividerMode,
   type EnergyInputs,
@@ -47,6 +52,9 @@ export const EE_TOOL_IDS = [
   "timer-555",
   "pcb-trace-width",
   "awg-wire-gauge",
+  "bigint-calc",
+  "bitwise-ops",
+  "ieee754-inspect",
 ] as const;
 
 export function EETools({ toolId }: { toolId: string }) {
@@ -61,6 +69,9 @@ export function EETools({ toolId }: { toolId: string }) {
   if (toolId === "timer-555") return <Timer555Tool />;
   if (toolId === "pcb-trace-width") return <PcbTraceWidthTool />;
   if (toolId === "awg-wire-gauge") return <AwgWireGaugeTool />;
+  if (toolId === "bigint-calc") return <BigintCalcTool />;
+  if (toolId === "bitwise-ops") return <BitwiseOpsTool />;
+  if (toolId === "ieee754-inspect") return <Ieee754InspectTool />;
   return null;
 }
 
@@ -1130,6 +1141,262 @@ function AwgWireGaugeTool() {
           </div>
         ) : (
           <div className="result-box muted">输入 −3 ~ 40 的 AWG 编号后，结果会显示在这里。</div>
+        )}
+        {result.notes.map((note) => note.warn
+          ? <ToolError key={note.text}>{note.text}</ToolError>
+          : <p key={note.text}>{note.text}</p>)}
+        <div className="tool-actions"><CopyButton text={copyText} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- 大整数运算 ----------
+
+const bigintOpOptions: readonly { value: BigintOp; label: string }[] = [
+  { value: "add", label: "A + B" },
+  { value: "sub", label: "A − B" },
+  { value: "mul", label: "A × B" },
+  { value: "div", label: "A ÷ B（整除）" },
+  { value: "mod", label: "A mod B" },
+  { value: "pow", label: "A ^ B（幂）" },
+];
+
+function BigintCalcTool() {
+  const [a, setA] = useState("123456789");
+  const [op, setOp] = useState<BigintOp>("mul");
+  const [b, setB] = useState("987654321");
+  const result = useMemo(() => solveBigint(a, op, b), [a, op, b]);
+  const copyText = useMemo(() => {
+    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
+    for (const note of result.notes) lines.push(note.text);
+    return lines.join("\n");
+  }, [result]);
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <ToolLabel htmlFor="bi-a">操作数 A</ToolLabel>
+        <input
+          className="tool-input"
+          id="bi-a"
+          onChange={(event) => setA(event.target.value)}
+          placeholder="如 123456789 / 0xFF"
+          value={a}
+        />
+        <ToolLabel htmlFor="bi-op">运算</ToolLabel>
+        <select
+          className="tool-select"
+          id="bi-op"
+          onChange={(event) => setOp(event.target.value as BigintOp)}
+          value={op}
+        >
+          {bigintOpOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <ToolLabel htmlFor="bi-b">操作数 B</ToolLabel>
+        <input
+          className="tool-input"
+          id="bi-b"
+          onChange={(event) => setB(event.target.value)}
+          placeholder="如 987654321 / -0x10"
+          value={b}
+        />
+        <p>任意精度 BigInt 运算：支持十进制与 0x / 0b / 0o 前缀、空白与下划线分隔、正负号；除法为整除、取模同号。除(模)数为 0、幂指数 &gt; 4096 或为负、结果超 20000 位时会各自给出提示。输入即时计算，全部在浏览器内完成。</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>计算结果</ToolLabel>
+        {result.rows.length ? (
+          <div className="match-list">
+            {result.rows.map((row) => (
+              <div className="match-item" key={row.label}>
+                <strong>{row.label}</strong>
+                <span> · {row.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="result-box muted">输入两个操作数后，结果会显示在这里。</div>
+        )}
+        {result.notes.map((note) => note.warn
+          ? <ToolError key={note.text}>{note.text}</ToolError>
+          : <p key={note.text}>{note.text}</p>)}
+        <div className="tool-actions"><CopyButton text={copyText} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- 位运算 ----------
+
+const bitBaseOptions: readonly { value: string; label: string }[] = [
+  { value: "16", label: "16" },
+  { value: "10", label: "10" },
+  { value: "2", label: "2" },
+  { value: "8", label: "8" },
+];
+
+const bitWidthOptions: readonly { value: string; label: string }[] = [
+  { value: "8", label: "8 位" },
+  { value: "16", label: "16 位" },
+  { value: "32", label: "32 位" },
+  { value: "64", label: "64 位" },
+];
+
+function BitwiseOpsTool() {
+  const [a, setA] = useState("0xF0");
+  const [aBase, setABase] = useState("16");
+  const [b, setB] = useState("0x3C");
+  const [bBase, setBBase] = useState("16");
+  const [width, setWidth] = useState("8");
+  const [shift, setShift] = useState("2");
+  const inputs: BitopsInputs = useMemo(() => ({
+    a,
+    aBase: Number.parseInt(aBase, 10),
+    b,
+    bBase: Number.parseInt(bBase, 10),
+    width: Number.parseInt(width, 10),
+    shift,
+  }), [a, aBase, b, bBase, width, shift]);
+  const result = useMemo(() => solveBitops(inputs), [inputs]);
+  const copyText = useMemo(() => {
+    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
+    for (const note of result.notes) lines.push(note.text);
+    return lines.join("\n");
+  }, [result]);
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <ToolLabel htmlFor="bit-a">操作数 A</ToolLabel>
+        <input
+          className="tool-input"
+          id="bit-a"
+          onChange={(event) => setA(event.target.value)}
+          value={a}
+        />
+        <ToolLabel htmlFor="bit-abase">A 进制</ToolLabel>
+        <select
+          className="tool-select"
+          id="bit-abase"
+          onChange={(event) => setABase(event.target.value)}
+          value={aBase}
+        >
+          {bitBaseOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <ToolLabel htmlFor="bit-b">操作数 B</ToolLabel>
+        <input
+          className="tool-input"
+          id="bit-b"
+          onChange={(event) => setB(event.target.value)}
+          value={b}
+        />
+        <ToolLabel htmlFor="bit-bbase">B 进制</ToolLabel>
+        <select
+          className="tool-select"
+          id="bit-bbase"
+          onChange={(event) => setBBase(event.target.value)}
+          value={bBase}
+        >
+          {bitBaseOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <ToolLabel htmlFor="bit-width">位宽</ToolLabel>
+        <select
+          className="tool-select"
+          id="bit-width"
+          onChange={(event) => setWidth(event.target.value)}
+          value={width}
+        >
+          {bitWidthOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <ToolLabel htmlFor="bit-shift">移位量 n（0–128）</ToolLabel>
+        <input
+          className="tool-input"
+          id="bit-shift"
+          max={128}
+          min={0}
+          onChange={(event) => setShift(event.target.value)}
+          step={1}
+          type="number"
+          value={shift}
+        />
+        <p>AND / OR / XOR / NOT / 左移 / 算术右移 / 逻辑右移；操作数按所选进制解析并按位宽掩码截断（负数回绕为补码位型），每行给出十六进制、补码十进制与 4 位分组二进制。输入即时计算，全部在浏览器内完成。</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>计算结果</ToolLabel>
+        {result.rows.length ? (
+          <div className="match-list">
+            {result.rows.map((row) => (
+              <div className="match-item" key={row.label}>
+                <strong>{row.label}</strong>
+                <span> · {row.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="result-box muted">输入操作数后，结果会显示在这里。</div>
+        )}
+        {result.notes.map((note) => note.warn
+          ? <ToolError key={note.text}>{note.text}</ToolError>
+          : <p key={note.text}>{note.text}</p>)}
+        <div className="tool-actions"><CopyButton text={copyText} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- IEEE 754 分解 ----------
+
+function Ieee754InspectTool() {
+  const [num, setNum] = useState("3.14");
+  const [hex32, setHex32] = useState("");
+  const [hex64, setHex64] = useState("");
+  const result = useMemo(() => solveFloat754({ num, hex32, hex64 }), [num, hex32, hex64]);
+  const copyText = useMemo(() => {
+    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
+    for (const note of result.notes) lines.push(note.text);
+    return lines.join("\n");
+  }, [result]);
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <ToolLabel htmlFor="f754-num">十进制数值</ToolLabel>
+        <input
+          className="tool-input"
+          id="f754-num"
+          inputMode="decimal"
+          onChange={(event) => setNum(event.target.value)}
+          placeholder="如 3.14 / -0.5 / nan"
+          value={num}
+        />
+        <ToolLabel htmlFor="f754-hex32">float32 HEX</ToolLabel>
+        <input
+          className="tool-input"
+          id="f754-hex32"
+          onChange={(event) => setHex32(event.target.value)}
+          placeholder="如 4048F5C3"
+          value={hex32}
+        />
+        <ToolLabel htmlFor="f754-hex64">float64 HEX</ToolLabel>
+        <input
+          className="tool-input"
+          id="f754-hex64"
+          onChange={(event) => setHex64(event.target.value)}
+          placeholder="如 40091EB851EB851F"
+          value={hex64}
+        />
+        <p>十进制数值与 HEX 三侧任填：数值侧输出 float32 / float64 位型、float32 实际表示值（揭示舍入误差）、符号/指数/尾数拆解与分类（规格化 / 非规格化 / 零 / 无穷 / NaN）、float32 小端内存字节；HEX 侧反向注入位型得回浮点值。输入即时计算，全部在浏览器内完成。</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>分解结果</ToolLabel>
+        {result.rows.length ? (
+          <div className="match-list">
+            {result.rows.map((row) => (
+              <div className="match-item" key={row.label}>
+                <strong>{row.label}</strong>
+                <span> · {row.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="result-box muted">输入十进制数值或 HEX（任一侧即可）后，结果会显示在这里。</div>
         )}
         {result.notes.map((note) => note.warn
           ? <ToolError key={note.text}>{note.text}</ToolError>
