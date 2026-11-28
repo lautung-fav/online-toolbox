@@ -1872,4 +1872,28 @@ export const expandedToolSeeds = [
     iconEmoji: "🔢",
     keywords: ["e-series","eseries","E6","E12","E24","E48","E96","E192","标准阻值","标称值","优选数系","串联逼近","并联逼近"],
   },
+  {
+    slug: "energy-storage",
+    title: "电容/电感储能",
+    description: "E = ½CV² · Q = CV · E = ½LI²·电容电感两组独立计算·掉电保持/浪涌/续流能量估算·4 位有效数字",
+    categoryId: "ee",
+    iconEmoji: "🔋",
+    keywords: ["energy","energy storage","储能","电容储能","电感储能","电荷","浪涌","掉电保持","续流"],
+  },
+  {
+    slug: "rc-time-constant",
+    title: "RC 电路",
+    description: "τ = RC · fc = 1/(2πRC)·充到 90%/放到 10% 所需时间·1τ–5τ 充放电百分比表·定时与滤波设计",
+    categoryId: "ee",
+    iconEmoji: "⏱️",
+    keywords: ["rc","rc circuit","time constant","RC 电路","时间常数","截止频率","充放电","低通滤波"],
+  },
+  {
+    slug: "reactance-resonance",
+    title: "阻抗/谐振",
+    description: "Xc = 1/(2πfC) · XL = 2πfL·LC 谐振频率·串联总阻抗与阻抗角·品质因数·容性/感性判别",
+    categoryId: "ee",
+    iconEmoji: "🌀",
+    keywords: ["reactance","resonance","impedance","容抗","感抗","谐振","阻抗","品质因数","LC 谐振"],
+  },
 ] as const satisfies readonly ExpandedToolSeed[];

@@ -14,15 +14,19 @@ import {
   multColor,
   nearestAbove,
   parseSI,
+  RC_TAU_TABLE,
   SERIES_TOLERANCE,
   seriesBase,
   SILVER,
   solveDivider,
+  solveEnergy,
   solveEseries,
   solveLed,
   solveOhm,
   solveResistorForward,
+  solveReactance,
   solveResistorReverse,
+  solveRc,
   TC_DIGIT,
   tolColor,
   valueToBands,
@@ -721,5 +725,136 @@ describe("ee-utils solveEseries：E 系列查询（对齐本地 app.js:400-447�
     expect(zero.notes).toEqual([{ text: "请输入目标阻值（如 4k7）。", warn: false }]);
     const negative = solveEseries("-1k", 24);
     expect(negative.rows).toEqual([]);
+  });
+});
+
+// ---------- 储能 / RC 电路 / 阻抗谐振（ticket #15，期望值取自本地 app.js 的 node vm 直跑输出） ----------
+
+describe("ee-utils solveEnergy：电容/电感储能", () => {
+  it("默认 C=100u V=5 L=1m I=1 → 1.25 mJ / 500 µC / 500 µJ", () => {
+    const result = solveEnergy({ c: "100u", v: "5", l: "1m", i: "1" });
+    expect(result.rows).toEqual([
+      { label: "电容储能 ½CV²", value: "1.25 mJ" },
+      { label: "电容电荷 Q = CV", value: "500 µC" },
+      { label: "电感储能 ½LI²", value: "500 µJ" },
+    ]);
+    expect(result.notes).toEqual([]);
+  });
+
+  it("只给 C 与 V → 只出电容两行", () => {
+    const result = solveEnergy({ c: "100u", v: "5", l: "", i: "" });
+    expect(result.rows).toEqual([
+      { label: "电容储能 ½CV²", value: "1.25 mJ" },
+      { label: "电容电荷 Q = CV", value: "500 µC" },
+    ]);
+  });
+
+  it("只给 L 与 I → 只出电感一行", () => {
+    const result = solveEnergy({ c: "", v: "", l: "1m", i: "1" });
+    expect(result.rows).toEqual([{ label: "电感储能 ½LI²", value: "500 µJ" }]);
+  });
+
+  it("全空或非法输入 → 提示「请输入 C 与 V，或 L 与 I。」", () => {
+    const empty = solveEnergy({ c: "", v: "", l: "", i: "" });
+    expect(empty.rows).toEqual([]);
+    expect(empty.notes).toEqual([{ text: "请输入 C 与 V，或 L 与 I。", warn: false }]);
+    const bad = solveEnergy({ c: "abc", v: "5", l: "", i: "" });
+    expect(bad.rows).toEqual([]);
+    expect(bad.notes).toEqual([{ text: "请输入 C 与 V，或 L 与 I。", warn: false }]);
+  });
+
+  it("另一组工程写法：C=1m F V=12 → 72 mJ / 12 mC；L=10m I=2 → 20 mJ", () => {
+    const result = solveEnergy({ c: "1m", v: "12", l: "10m", i: "2" });
+    expect(result.rows.map((row) => row.value)).toEqual(["72 mJ", "12 mC", "20 mJ"]);
+  });
+});
+
+describe("ee-utils solveRc：RC 电路", () => {
+  it("默认 R=10k C=100n → τ=1 ms、fc=159.2 Hz、90%/10% 时间=2.303 ms", () => {
+    const result = solveRc({ r: "10k", c: "100n" });
+    expect(result.rows).toEqual([
+      { label: "时间常数 τ", value: "1 ms" },
+      { label: "截止频率 fc", value: "159.2 Hz" },
+      { label: "充到 90% / 放到 10% 所需时间", value: "2.303 ms" },
+    ]);
+    expect(result.notes).toEqual([]);
+  });
+
+  it("R=1k C=10n → τ=10 µs、fc=15.92 kHz、2.303 ms 换算为 23.03 µs", () => {
+    const result = solveRc({ r: "1k", c: "10n" });
+    expect(result.rows.map((row) => row.value)).toEqual(["10 µs", "15.92 kHz", "23.03 µs"]);
+  });
+
+  it("缺 C 或非法输入 → 提示「请输入 R 与 C（如 10k、100n）。」", () => {
+    const missing = solveRc({ r: "10k", c: "" });
+    expect(missing.rows).toEqual([]);
+    expect(missing.notes).toEqual([{ text: "请输入 R 与 C（如 10k、100n）。", warn: false }]);
+    const zero = solveRc({ r: "0", c: "100n" });
+    expect(zero.notes).toEqual([{ text: "请输入 R 与 C（如 10k、100n）。", warn: false }]);
+  });
+
+  it("1τ–5τ 充放电百分比表为本地版的固定文案", () => {
+    expect(RC_TAU_TABLE.charge).toEqual(["63.2%", "86.5%", "95.0%", "98.2%", "99.3%"]);
+    expect(RC_TAU_TABLE.discharge).toEqual(["36.8%", "13.5%", "5.0%", "1.8%", "0.7%"]);
+  });
+});
+
+describe("ee-utils solveReactance：阻抗/谐振", () => {
+  it("默认 f=1k C=100n L=10m R=100 → 六行结果 + 容性 note", () => {
+    const result = solveReactance({ f: "1k", c: "100n", l: "10m", r: "100" });
+    expect(result.rows).toEqual([
+      { label: "容抗 |Xc|", value: "1.592 kΩ" },
+      { label: "感抗 |XL|", value: "62.83 Ω" },
+      { label: "谐振频率 f0", value: "5.033 kHz" },
+      { label: "串联总阻抗 |Z|", value: "1.532 kΩ" },
+      { label: "阻抗角 φ", value: "-86.3°" },
+      { label: "品质因数 Q", value: "15.29" },
+    ]);
+    expect(result.notes).toEqual([{ text: "当前频率下电路呈容性（Xc > XL）。", warn: false }]);
+  });
+
+  it("R 留空 → 只出 Xc/XL/f0 三行，不输出阻抗角与品质因数，note 保留", () => {
+    const result = solveReactance({ f: "1k", c: "100n", l: "10m", r: "" });
+    expect(result.rows.map((row) => row.label)).toEqual(["容抗 |Xc|", "感抗 |XL|", "谐振频率 f0"]);
+    expect(result.notes).toEqual([{ text: "当前频率下电路呈容性（Xc > XL）。", warn: false }]);
+  });
+
+  it("只有 C → 只出容抗一行且无 note；只有 L → 只出感抗一行且无 note", () => {
+    const onlyC = solveReactance({ f: "1k", c: "100n", l: "", r: "100" });
+    expect(onlyC.rows).toEqual([{ label: "容抗 |Xc|", value: "1.592 kΩ" }]);
+    expect(onlyC.notes).toEqual([]);
+    const onlyL = solveReactance({ f: "1k", c: "", l: "10m", r: "100" });
+    expect(onlyL.rows).toEqual([{ label: "感抗 |XL|", value: "62.83 Ω" }]);
+    expect(onlyL.notes).toEqual([]);
+  });
+
+  it("无 f 或全空 → 提示「请输入频率 f，以及 C / L（可再加串联 R）。」", () => {
+    const noF = solveReactance({ f: "", c: "100n", l: "10m", r: "100" });
+    expect(noF.rows).toEqual([]);
+    expect(noF.notes).toEqual([{ text: "请输入频率 f，以及 C / L（可再加串联 R）。", warn: false }]);
+    const allEmpty = solveReactance({ f: "", c: "", l: "", r: "" });
+    expect(allEmpty.rows).toEqual([]);
+    expect(allEmpty.notes).toEqual([{ text: "请输入频率 f，以及 C / L（可再加串联 R）。", warn: false }]);
+  });
+
+  it("f=5032.921210448703（恰为 LC 谐振点）→ φ=0.0°、Q=0.00、|Z|=R、note 谐振", () => {
+    const result = solveReactance({ f: "5032.921210448703", c: "100n", l: "10m", r: "100" });
+    expect(result.rows).toEqual([
+      { label: "容抗 |Xc|", value: "316.2 Ω" },
+      { label: "感抗 |XL|", value: "316.2 Ω" },
+      { label: "谐振频率 f0", value: "5.033 kHz" },
+      { label: "串联总阻抗 |Z|", value: "100 Ω" },
+      { label: "阻抗角 φ", value: "0.0°" },
+      { label: "品质因数 Q", value: "0.00" },
+    ]);
+    expect(result.notes).toEqual([{ text: "当前频率恰为谐振点（XL = Xc）。", warn: false }]);
+  });
+
+  it("f=20k → 感性（XL > Xc），|Z|=1.181 kΩ、φ=85.1°、Q=11.77", () => {
+    const result = solveReactance({ f: "20k", c: "100n", l: "10m", r: "100" });
+    expect(result.rows.map((row) => row.value)).toEqual([
+      "79.58 Ω", "1.257 kΩ", "5.033 kHz", "1.181 kΩ", "85.1°", "11.77",
+    ]);
+    expect(result.notes).toEqual([{ text: "当前频率下电路呈感性（XL > Xc）。", warn: false }]);
   });
 });
