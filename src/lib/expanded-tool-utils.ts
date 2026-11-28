@@ -40,9 +40,9 @@ export function parseJson(input: string): unknown {
   }
 }
 
-export function formatJsonText(input: string, compact = false): string {
+export function formatJsonText(input: string, compact = false, indent = 2): string {
   const value = parseJson(input);
-  return JSON.stringify(value, null, compact ? undefined : 2);
+  return JSON.stringify(value, null, compact ? undefined : indent);
 }
 
 export interface NdjsonRecord {
@@ -244,17 +244,19 @@ export function schemaToTypeScript(input: string, rootName = "Root"): string {
 
 export type UrlTransformMode = "encode-component" | "decode-component" | "encode-uri" | "decode-uri";
 
-export function transformUrlText(input: string, mode: UrlTransformMode): string {
+export function transformUrlText(input: string, mode: UrlTransformMode, plusAsSpace = false): string {
   try {
+    // ticket #19：解码时可选把 + 视为空格（对齐本地版 urlcode 的「+ → 空格」选项）；编码方向不受影响。
+    const normalized = plusAsSpace && mode.startsWith("decode") ? input.replace(/\+/gu, " ") : input;
     switch (mode) {
       case "encode-component":
-        return encodeURIComponent(input);
+        return encodeURIComponent(normalized);
       case "decode-component":
-        return decodeURIComponent(input);
+        return decodeURIComponent(normalized);
       case "encode-uri":
-        return encodeURI(input);
+        return encodeURI(normalized);
       case "decode-uri":
-        return decodeURI(input);
+        return decodeURI(normalized);
     }
   } catch (cause) {
     throw new Error(`URL 内容无法${mode.startsWith("decode") ? "解码" : "编码"}：${cause instanceof Error ? cause.message : "格式无效"}`);
@@ -460,6 +462,67 @@ export async function hashText(input: string, algorithm: HashAlgorithm): Promise
   return Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
 
+// ticket #19：纯 JS MD5（对齐本地版 app.js md5Bytes），供 hash 工具与 SHA 家族并列输出。
+export function md5Bytes(message: Uint8Array): string {
+  const shifts = [
+    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21,
+  ];
+  const constants = new Int32Array(64);
+  for (let index = 0; index < 64; index += 1) constants[index] = Math.floor(Math.abs(Math.sin(index + 1)) * 4294967296) | 0;
+  const length = message.length;
+  const total = (((length + 8) >> 6) + 1) << 6;
+  const buffer = new Uint8Array(total);
+  buffer.set(message);
+  buffer[length] = 0x80;
+  const view = new DataView(buffer.buffer);
+  const bitLength = length * 8;
+  view.setUint32(total - 8, bitLength >>> 0, true);
+  view.setUint32(total - 4, Math.floor(bitLength / 4294967296), true);
+  let a0 = 0x67452301;
+  let b0 = 0xefcdab89;
+  let c0 = 0x98badcfe;
+  let d0 = 0x10325476;
+  const blocks = new Int32Array(16);
+  for (let offset = 0; offset < total; offset += 64) {
+    for (let index = 0; index < 16; index += 1) blocks[index] = view.getInt32(offset + index * 4, true);
+    let a = a0;
+    let b = b0;
+    let c = c0;
+    let d = d0;
+    for (let index = 0; index < 64; index += 1) {
+      let f: number;
+      let g: number;
+      if (index < 16) { f = (b & c) | (~b & d); g = index; }
+      else if (index < 32) { f = (d & b) | (~d & c); g = (5 * index + 1) % 16; }
+      else if (index < 48) { f = b ^ c ^ d; g = (3 * index + 5) % 16; }
+      else { f = c ^ (b | ~d); g = (7 * index) % 16; }
+      f = (f + a + constants[index] + blocks[g]) | 0;
+      a = d;
+      d = c;
+      c = b;
+      b = (b + ((f << shifts[index]) | (f >>> (32 - shifts[index])))) | 0;
+    }
+    a0 = (a0 + a) | 0;
+    b0 = (b0 + b) | 0;
+    c0 = (c0 + c) | 0;
+    d0 = (d0 + d) | 0;
+  }
+  const output = new Uint8Array(16);
+  const outputView = new DataView(output.buffer);
+  outputView.setInt32(0, a0, true);
+  outputView.setInt32(4, b0, true);
+  outputView.setInt32(8, c0, true);
+  outputView.setInt32(12, d0, true);
+  return Array.from(output, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+export function md5Hex(input: string): string {
+  return md5Bytes(new TextEncoder().encode(input));
+}
+
 export function generateUuidV4(count = 1): string[] {
   if (!Number.isInteger(count) || count < 1 || count > 100) throw new Error("生成数量必须是 1 到 100 之间的整数。");
   const runtimeCrypto = globalThis.crypto;
@@ -490,6 +553,24 @@ export function timestampToDetails(value: number, unit: TimestampUnit): Timestam
   const date = new Date(milliseconds);
   if (Number.isNaN(date.getTime())) throw new Error("时间戳超出浏览器可处理的日期范围。");
   return { iso: date.toISOString(), utc: date.toUTCString(), local: date.toString(), milliseconds };
+}
+
+// ticket #19：秒/毫秒自动识别（对齐本地版 toolTs：|n| ≥ 1e11 视为毫秒）。
+export function detectTimestampUnit(value: number): TimestampUnit {
+  return Number.isFinite(value) && Math.abs(value) >= 1e11 ? "milliseconds" : "seconds";
+}
+
+// ticket #19：相对当前时间（对齐本地版 relTime：X 秒/分钟/小时/天 前/后）。
+export function relativeTimestamp(milliseconds: number, now = Date.now()): string {
+  const difference = now - milliseconds;
+  const future = difference < 0;
+  const absolute = Math.abs(difference);
+  let text: string;
+  if (absolute < 60_000) text = `${Math.max(1, Math.round(absolute / 1000))} 秒`;
+  else if (absolute < 3_600_000) text = `${Math.round(absolute / 60_000)} 分钟`;
+  else if (absolute < 86_400_000) text = `${Math.round(absolute / 3_600_000)} 小时`;
+  else text = `${Math.round(absolute / 86_400_000)} 天`;
+  return future ? `${text}后` : `${text}前`;
 }
 
 export function dateToTimestamp(value: string, unit: TimestampUnit): number {
@@ -534,7 +615,11 @@ export interface RegexMatch {
 export interface RegexTestResult {
   flags: string;
   matches: RegexMatch[];
+  capped: boolean;
 }
+
+// ticket #19：对齐本地版 guard（2000 条上限），防止大输入生成无界匹配数组。
+const MAX_REGEX_MATCHES = 2000;
 
 function globalRegexFlags(flags: string): string {
   return flags.includes("g") ? flags : `${flags}g`;
@@ -544,12 +629,37 @@ export function testRegex(pattern: string, flags: string, input: string): RegexT
   const normalizedFlags = globalRegexFlags(flags);
   const regex = new RegExp(pattern, normalizedFlags);
   const matches: RegexMatch[] = [];
+  let capped = false;
   let match: RegExpExecArray | null;
   while ((match = regex.exec(input)) !== null) {
+    if (matches.length >= MAX_REGEX_MATCHES) {
+      capped = true;
+      break;
+    }
     matches.push({ value: match[0], index: match.index, captures: match.slice(1), namedCaptures: match.groups ? { ...match.groups } : {} });
     if (match[0] === "") regex.lastIndex += 1;
   }
-  return { flags: normalizedFlags, matches };
+  return { flags: normalizedFlags, matches, capped };
+}
+
+// ticket #19：正则匹配文本高亮分段（本地版 span.match-hl 的对齐实现）。
+export interface RegexHighlightSegment {
+  text: string;
+  matched: boolean;
+}
+
+export function regexHighlightSegments(input: string, matches: readonly { value: string; index: number }[]): RegexHighlightSegment[] {
+  const segments: RegexHighlightSegment[] = [];
+  let cursor = 0;
+  for (const match of matches) {
+    const start = match.index;
+    if (start < cursor || match.value === "") continue;
+    if (start > cursor) segments.push({ text: input.slice(cursor, start), matched: false });
+    segments.push({ text: input.slice(start, start + match.value.length), matched: true });
+    cursor = start + match.value.length;
+  }
+  if (cursor < input.length) segments.push({ text: input.slice(cursor), matched: false });
+  return segments;
 }
 
 export interface RegexProResult extends RegexTestResult {
@@ -559,8 +669,8 @@ export interface RegexProResult extends RegexTestResult {
 export function runRegexPro(pattern: string, flags: string, input: string, replacement: string): RegexProResult {
   const normalizedFlags = globalRegexFlags(flags);
   const regex = new RegExp(pattern, normalizedFlags);
-  const matches = testRegex(pattern, normalizedFlags, input).matches;
-  return { flags: normalizedFlags, matches, replaced: input.replace(regex, replacement) };
+  const tested = testRegex(pattern, normalizedFlags, input);
+  return { flags: normalizedFlags, matches: tested.matches, capped: tested.capped, replaced: input.replace(regex, replacement) };
 }
 
 const BASE64_ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";

@@ -122,7 +122,8 @@ function parseHexColor(value: string): RgbColor | null {
 
 export function parseColor(input: string): RgbColor {
   const value = input.trim().toLowerCase();
-  const hex = parseHexColor(value);
+  // ticket #19：允许省略 # 前缀（对齐本地版 colorconv；纯 3–8 位十六进制按 HEX 处理）。
+  const hex = parseHexColor(value.startsWith("#") ? value : `#${value}`);
   if (hex) return hex;
 
   const functionMatch = /^(rgba?|hsla?)\((.*)\)$/iu.exec(value);

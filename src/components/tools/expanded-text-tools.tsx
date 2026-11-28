@@ -19,6 +19,7 @@ import {
   decodeSnowflake,
   decodeUnicodeEscapes,
   deduplicateLines,
+  detectTimestampUnit,
   diffJsonValues,
   encodeMorse,
   encodeUnicodeEscapes,
@@ -28,6 +29,7 @@ import {
   generateMockData,
   generateUuidV4,
   hashText,
+  md5Hex,
   jsonToSchema,
   lookupHttpStatus,
   parseChmodMode,
@@ -35,6 +37,8 @@ import {
   parseJson,
   parseNdjson,
   parseUrlReference,
+  regexHighlightSegments,
+  relativeTimestamp,
   renderAsciiTable,
   runRegexPro,
   schemaToTypeScript,
@@ -43,7 +47,7 @@ import {
   timestampToDetails,
   transformUrlText,
 } from "@/lib/expanded-tool-utils";
-import { CopyButton, DownloadButton, FilePicker, ToolError, ToolLabel, ToolSuccess } from "./shared";
+import { CopyButton, DownloadButton, FilePicker, ToolError, ToolLabel, ToolSuccess, copyText } from "./shared";
 
 export const EXPANDED_TOOL_IDS = [
   "json",
@@ -135,9 +139,11 @@ export function ExpandedTextTools({ toolId }: { toolId: string }) {
 
 function JsonTool() {
   const [input, setInput] = useState('{"name":"工具箱","local":true,"items":["JSON","NDJSON"]}');
+  const [indent, setIndent] = useState<2 | 4>(2);
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const inputCharacters = useMemo(() => Array.from(input).length, [input]);
 
   const run = (mode: "format" | "compact" | "validate") => {
     try {
@@ -147,9 +153,10 @@ function JsonTool() {
         setStatus("JSON 格式有效。");
         return;
       }
-      setResult(formatJsonText(input, mode === "compact"));
+      // ticket #19：缩进 2/4 可选（对齐本地版 jsonfmt 的 pretty2/pretty4）。
+      setResult(formatJsonText(input, mode === "compact", indent));
       setError("");
-      setStatus(mode === "compact" ? "已压缩 JSON。" : "已格式化 JSON。");
+      setStatus(mode === "compact" ? "已压缩 JSON。" : `已格式化 JSON（缩进 ${indent}）。`);
     } catch (cause) {
       setResult("");
       setStatus("");
@@ -161,11 +168,13 @@ function JsonTool() {
     <div className="tool-panel">
       <ToolLabel htmlFor="expanded-json-input">输入 JSON</ToolLabel>
       <textarea className="tool-textarea" id="expanded-json-input" onChange={(event) => { setInput(event.target.value); setStatus(""); }} value={input} />
+      <ToolLabel htmlFor="expanded-json-indent">格式化缩进</ToolLabel>
+      <select className="tool-select" id="expanded-json-indent" onChange={(event) => setIndent(Number(event.target.value) as 2 | 4)} value={indent}><option value={2}>2 空格</option><option value={4}>4 空格</option></select>
       <div className="tool-actions"><button className="primary-button" onClick={() => run("format")} type="button">格式化</button><button className="secondary-button" onClick={() => run("compact")} type="button">压缩</button><button className="secondary-button" onClick={() => run("validate")} type="button">校验</button><button aria-label="清空 JSON" className="secondary-button" onClick={() => { setInput(""); setResult(""); setError(""); setStatus(""); }} type="button"><Eraser size={15} /> 清空</button></div>
       {error && <ToolError>{error}</ToolError>}
       {status && <ToolSuccess>{status}</ToolSuccess>}
     </div>
-    <div className="tool-panel"><ToolLabel>处理结果</ToolLabel><ResultBox placeholder="格式化或压缩后的 JSON 会显示在这里。" value={result} /><ResultActions filename="formatted.json" mime="application/json;charset=utf-8" value={result} /></div>
+    <div className="tool-panel"><div className="stats-grid"><div className="stat-box"><strong>{inputCharacters}</strong><span>输入字符数</span></div></div><ToolLabel>处理结果</ToolLabel><ResultBox placeholder="格式化或压缩后的 JSON 会显示在这里。" value={result} /><ResultActions filename="formatted.json" mime="application/json;charset=utf-8" value={result} /></div>
   </div>;
 }
 
@@ -242,10 +251,13 @@ type UrlMode = "encode-component" | "decode-component" | "encode-uri" | "decode-
 function UrlEncodeTool() {
   const [input, setInput] = useState("https://example.com/search?q=工具箱&lang=zh");
   const [mode, setMode] = useState<UrlMode>("encode-component");
+  // ticket #19：解码时可选把 + 视为空格（对齐本地版 urlcode；默认原样保留）。
+  const [plusAsSpace, setPlusAsSpace] = useState(false);
   const transformed = useMemo(() => {
-    try { return { value: transformUrlText(input, mode), error: "" }; } catch (cause) { return { value: "", error: errorMessage(cause, "URL 编解码失败。") }; }
-  }, [input, mode]);
-  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-url-mode">操作</ToolLabel><select className="tool-select" id="expanded-url-mode" onChange={(event) => setMode(event.target.value as UrlMode)} value={mode}><option value="encode-component">组件编码 encodeURIComponent</option><option value="decode-component">组件解码 decodeURIComponent</option><option value="encode-uri">整段 URI 编码 encodeURI</option><option value="decode-uri">整段 URI 解码 decodeURI</option></select><ToolLabel htmlFor="expanded-url-input">输入</ToolLabel><textarea className="tool-textarea" id="expanded-url-input" onChange={(event) => setInput(event.target.value)} value={input} />{transformed.error && <ToolError>{transformed.error}</ToolError>}</div><div className="tool-panel"><ToolLabel>实时结果</ToolLabel><ResultBox placeholder="编码或解码结果会显示在这里。" value={transformed.value} /><ResultActions filename="url-result.txt" value={transformed.value} />{!transformed.error && <ToolSuccess>使用浏览器原生 URL 编解码，结果实时更新。</ToolSuccess>}</div></div>;
+    try { return { value: transformUrlText(input, mode, plusAsSpace), error: "" }; } catch (cause) { return { value: "", error: errorMessage(cause, "URL 编解码失败。") }; }
+  }, [input, mode, plusAsSpace]);
+  const decoding = mode.startsWith("decode");
+  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-url-mode">操作</ToolLabel><select className="tool-select" id="expanded-url-mode" onChange={(event) => setMode(event.target.value as UrlMode)} value={mode}><option value="encode-component">组件编码 encodeURIComponent</option><option value="decode-component">组件解码 decodeURIComponent</option><option value="encode-uri">整段 URI 编码 encodeURI</option><option value="decode-uri">整段 URI 解码 decodeURI</option></select>{decoding && <div className="tool-actions"><label><input checked={plusAsSpace} onChange={(event) => setPlusAsSpace(event.target.checked)} type="checkbox" /> 解码时把 + 视为空格</label></div>}<ToolLabel htmlFor="expanded-url-input">输入</ToolLabel><textarea className="tool-textarea" id="expanded-url-input" onChange={(event) => setInput(event.target.value)} value={input} />{transformed.error && <ToolError>{transformed.error}</ToolError>}</div><div className="tool-panel"><ToolLabel>实时结果</ToolLabel><ResultBox placeholder="编码或解码结果会显示在这里。" value={transformed.value} /><ResultActions filename="url-result.txt" value={transformed.value} />{!transformed.error && <ToolSuccess>使用浏览器原生 URL 编解码，结果实时更新。</ToolSuccess>}</div></div>;
 }
 
 function UrlParseTool() {
@@ -295,43 +307,96 @@ function CaseConvertTool() {
   return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-case-mode">转换方式</ToolLabel><select className="tool-select" id="expanded-case-mode" onChange={(event) => setMode(event.target.value as CaseConvertMode)} value={mode}><option value="upper">全部大写</option><option value="lower">全部小写</option><option value="title">标题格式</option><option value="camel">camelCase</option><option value="pascal">PascalCase</option><option value="snake">snake_case</option><option value="kebab">kebab-case</option><option value="constant">CONSTANT_CASE</option></select><ToolLabel htmlFor="expanded-case-input">输入文本</ToolLabel><textarea className="tool-textarea" id="expanded-case-input" onChange={(event) => setInput(event.target.value)} value={input} /></div><div className="tool-panel"><ToolLabel>实时结果</ToolLabel><ResultBox placeholder="转换结果会显示在这里。" value={result} /><ResultActions filename="case-result.txt" value={result} /></div></div>;
 }
 
+function HashDigestRow({ algorithm, value }: { algorithm: string; value: string }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    try {
+      await copyText(value);
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1200);
+    } catch {
+      // 单行复制失败保持静默，主结果区仍可手动选中复制。
+    }
+  };
+  return <div className="match-item" style={{ alignItems: "center", display: "flex", gap: 10, justifyContent: "space-between" }}><strong style={{ flex: "0 0 auto" }}>{algorithm}</strong><code style={{ wordBreak: "break-all" }}>{value}</code><button className="secondary-button" onClick={() => void copy()} type="button">{copied ? "已复制" : "复制"}</button></div>;
+}
+
 function HashTool() {
   const [input, setInput] = useState("工具箱 · browser-local");
   const [algorithm, setAlgorithm] = useState<HashAlgorithm>("SHA-256");
-  const [result, setResult] = useState("");
+  const [shaResult, setShaResult] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const md5Result = useMemo(() => md5Hex(input), [input]);
+  const inputBytes = useMemo(() => new TextEncoder().encode(input).length, [input]);
   const run = async () => {
     setPending(true);
-    try { setResult(await hashText(input, algorithm)); setError(""); } catch (cause) { setResult(""); setError(errorMessage(cause, "Hash 计算失败。")); } finally { setPending(false); }
+    try { setShaResult(await hashText(input, algorithm)); setError(""); } catch (cause) { setShaResult(""); setError(errorMessage(cause, "Hash 计算失败。")); } finally { setPending(false); }
   };
-  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-hash-algorithm">算法</ToolLabel><select className="tool-select" id="expanded-hash-algorithm" onChange={(event) => setAlgorithm(event.target.value as HashAlgorithm)} value={algorithm}><option>SHA-256</option><option>SHA-1</option><option>SHA-384</option><option>SHA-512</option></select><ToolLabel htmlFor="expanded-hash-input">输入文本</ToolLabel><textarea className="tool-textarea" id="expanded-hash-input" onChange={(event) => setInput(event.target.value)} value={input} /><div className="tool-actions"><button className="primary-button" disabled={pending} onClick={() => void run()} type="button">{pending ? "计算中…" : "计算 Hash"}</button></div>{error && <ToolError>{error}</ToolError>}<p>只使用浏览器 Web Crypto；浏览器没有 subtle crypto 时会明确提示。</p></div><div className="tool-panel"><ToolLabel>十六进制结果</ToolLabel><ResultBox placeholder="点击“计算 Hash”后显示结果。" value={result} /><ResultActions filename="hash.txt" value={result} /></div></div>;
+  const combined = `${md5Result}${shaResult ? `\n${shaResult}` : ""}`;
+  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-hash-algorithm">算法</ToolLabel><select className="tool-select" id="expanded-hash-algorithm" onChange={(event) => setAlgorithm(event.target.value as HashAlgorithm)} value={algorithm}><option>SHA-256</option><option>SHA-1</option><option>SHA-384</option><option>SHA-512</option></select><ToolLabel htmlFor="expanded-hash-input">输入文本</ToolLabel><textarea className="tool-textarea" id="expanded-hash-input" onChange={(event) => setInput(event.target.value)} value={input} /><div className="tool-actions"><button className="primary-button" disabled={pending} onClick={() => void run()} type="button">{pending ? "计算中…" : "计算 Hash"}</button></div>{error && <ToolError>{error}</ToolError>}<p>MD5 由内置纯 JS 实现即时计算；SHA 家族使用浏览器 Web Crypto，浏览器没有 subtle crypto 时仅显示 MD5。</p></div><div className="tool-panel"><div className="stats-grid"><div className="stat-box"><strong>{inputBytes}</strong><span>输入字节数（UTF-8）</span></div></div><ToolLabel>摘要结果（十六进制）</ToolLabel><div className="match-list"><HashDigestRow algorithm="MD5" value={md5Result} />{shaResult ? <HashDigestRow algorithm={algorithm} value={shaResult} /> : <ResultBox placeholder={`点击“计算 Hash”计算 ${algorithm}，MD5 已实时显示。`} value="" />}</div><p>MD5 仅适合做校验/指纹，不应作为安全摘要。</p><ResultActions filename="hash.txt" value={combined} /></div></div>;
 }
 
 function UuidGeneratorTool() {
   const [quantity, setQuantity] = useState(5);
+  const [upperCase, setUpperCase] = useState(false);
   const [uuids, setUuids] = useState<string[]>([]);
   const [error, setError] = useState("");
   const generate = () => {
     try { setUuids(generateUuidV4(Math.min(100, Math.max(1, quantity)))); setError(""); } catch (cause) { setUuids([]); setError(errorMessage(cause, "UUID 生成失败。")); }
   };
-  const result = uuids.join("\n");
-  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-uuid-quantity">生成数量</ToolLabel><input className="tool-input" id="expanded-uuid-quantity" max={100} min={1} onChange={(event) => setQuantity(Number(event.target.value))} type="number" value={quantity} /><div className="tool-actions"><button className="primary-button" onClick={generate} type="button"><Plus size={16} /> 生成 UUID v4</button></div>{error && <ToolError>{error}</ToolError>}<p>随机性来自当前浏览器的 crypto.randomUUID 或 getRandomValues。</p></div><div className="tool-panel"><ToolLabel>生成结果（{uuids.length}）</ToolLabel>{uuids.length ? <div className="match-list">{uuids.map((uuid) => <code className="match-item" key={uuid}>{uuid}</code>)}</div> : <ResultBox placeholder="点击“生成 UUID”开始。" value="" />}<ResultActions filename="uuids.txt" value={result} /></div></div>;
+  // ticket #19：大小写选项（对齐本地版 uuid.html 的大小写下拉；默认小写保持远程现状）。
+  const displayed = useMemo(() => uuids.map((uuid) => (upperCase ? uuid.toUpperCase() : uuid)), [upperCase, uuids]);
+  const result = displayed.join("\n");
+  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-uuid-quantity">生成数量</ToolLabel><input className="tool-input" id="expanded-uuid-quantity" max={100} min={1} onChange={(event) => setQuantity(Number(event.target.value))} type="number" value={quantity} /><ToolLabel htmlFor="expanded-uuid-case">大小写</ToolLabel><select className="tool-select" id="expanded-uuid-case" onChange={(event) => setUpperCase(event.target.value === "upper")} value={upperCase ? "upper" : "lower"}><option value="lower">小写</option><option value="upper">大写</option></select><div className="tool-actions"><button className="primary-button" onClick={generate} type="button"><Plus size={16} /> 生成 UUID v4</button></div>{error && <ToolError>{error}</ToolError>}<p>随机性来自当前浏览器的 crypto.randomUUID 或 getRandomValues。</p></div><div className="tool-panel"><ToolLabel>生成结果（{displayed.length}）</ToolLabel>{displayed.length ? <div className="match-list">{displayed.map((uuid) => <code className="match-item" key={uuid}>{uuid}</code>)}</div> : <ResultBox placeholder="点击“生成 UUID”开始。" value="" />}<ResultActions filename="uuids.txt" value={result} /></div></div>;
 }
 
 function TimestampTool() {
   const [timestamp, setTimestamp] = useState("0");
   const [dateValue, setDateValue] = useState("1970-01-01T00:00");
-  const [unit, setUnit] = useState<TimestampUnit>("seconds");
+  const [unit, setUnit] = useState<"auto" | TimestampUnit>("auto");
   const [result, setResult] = useState("");
   const [error, setError] = useState("");
-  const runTimestamp = () => {
-    try { const details = timestampToDetails(Number(timestamp), unit); setResult(JSON.stringify(details, null, 2)); setError(""); } catch (cause) { setResult(""); setError(errorMessage(cause, "时间戳无效。")); }
+  const resolveUnit = (value: number): TimestampUnit => (unit === "auto" ? detectTimestampUnit(value) : unit);
+  // ticket #19：对齐本地版 timestamp.html——自动识别单位、「填入当前」、本地时间 zh-CN、相对时间、反向输出秒+毫秒+ISO、两侧同填分别显示。
+  const run = () => {
+    const rows: string[] = [];
+    try {
+      const raw = timestamp.trim();
+      if (raw) {
+        const value = Number(raw);
+        const details = timestampToDetails(value, resolveUnit(value));
+        const localText = new Date(details.milliseconds).toLocaleString("zh-CN", { hour12: false, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+        rows.push(`本地时间：${localText}`);
+        rows.push(`UTC（ISO 8601）：${details.iso}`);
+        rows.push(`相对当前：${relativeTimestamp(details.milliseconds)}`);
+        rows.push(`毫秒时间戳：${details.milliseconds}`);
+      }
+    } catch (cause) {
+      setResult("");
+      setError(errorMessage(cause, "时间戳无效。"));
+      return;
+    }
+    try {
+      if (dateValue) {
+        const milliseconds = dateToTimestamp(dateValue, "milliseconds");
+        rows.push(`日期 → 时间戳（秒）：${dateToTimestamp(dateValue, "seconds")}`);
+        rows.push(`日期 → 时间戳（毫秒）：${milliseconds}`);
+        rows.push(`日期 → UTC（ISO 8601）：${new Date(milliseconds).toISOString()}`);
+      }
+    } catch (cause) {
+      setResult("");
+      setError(errorMessage(cause, "日期时间无效。"));
+      return;
+    }
+    setError("");
+    setResult(rows.length ? rows.join("\n") : "输入时间戳或选择日期时间即可换算。");
   };
-  const runDate = () => {
-    try { setResult(String(dateToTimestamp(dateValue, unit))); setError(""); } catch (cause) { setResult(""); setError(errorMessage(cause, "日期时间无效。")); }
+  const fillNow = () => {
+    const seconds = String(Math.floor(Date.now() / 1000));
+    setTimestamp(seconds);
   };
-  return <div className="tool-workspace-grid"><div className="tool-panel"><h3>时间戳 → 日期</h3><ToolLabel htmlFor="expanded-timestamp-value">时间戳</ToolLabel><input className="tool-input" id="expanded-timestamp-value" onChange={(event) => setTimestamp(event.target.value)} type="number" value={timestamp} /><ToolLabel htmlFor="expanded-timestamp-unit">单位</ToolLabel><select className="tool-select" id="expanded-timestamp-unit" onChange={(event) => setUnit(event.target.value as TimestampUnit)} value={unit}><option value="seconds">秒</option><option value="milliseconds">毫秒</option></select><div className="tool-actions"><button className="primary-button" onClick={runTimestamp} type="button">转换为日期</button></div></div><div className="tool-panel"><h3>日期 → 时间戳</h3><ToolLabel htmlFor="expanded-timestamp-date">本地日期时间</ToolLabel><input className="tool-input" id="expanded-timestamp-date" onChange={(event) => setDateValue(event.target.value)} type="datetime-local" value={dateValue} /><div className="tool-actions"><button className="secondary-button" onClick={runDate} type="button">转换为 {unit === "seconds" ? "秒" : "毫秒"}</button></div><p>datetime-local 按当前设备时区解释。</p></div><div className="tool-panel"><ToolLabel>结果</ToolLabel><ResultBox placeholder="转换结果会显示在这里。" value={result} />{error && <ToolError>{error}</ToolError>}<ResultActions filename="timestamp-result.txt" value={result} /></div></div>;
+  return <div className="tool-workspace-grid"><div className="tool-panel"><h3>时间戳 → 日期</h3><ToolLabel htmlFor="expanded-timestamp-value">时间戳</ToolLabel><input className="tool-input" id="expanded-timestamp-value" onChange={(event) => setTimestamp(event.target.value)} type="number" value={timestamp} /><ToolLabel htmlFor="expanded-timestamp-unit">单位</ToolLabel><select className="tool-select" id="expanded-timestamp-unit" onChange={(event) => setUnit(event.target.value as "auto" | TimestampUnit)} value={unit}><option value="auto">自动识别（绝对值 ≥ 1e11 视为毫秒）</option><option value="seconds">秒</option><option value="milliseconds">毫秒</option></select><div className="tool-actions"><button className="primary-button" onClick={run} type="button">转换为日期</button><button className="secondary-button" onClick={fillNow} type="button">填入当前</button></div></div><div className="tool-panel"><h3>日期 → 时间戳</h3><ToolLabel htmlFor="expanded-timestamp-date">本地日期时间</ToolLabel><input className="tool-input" id="expanded-timestamp-date" onChange={(event) => setDateValue(event.target.value)} type="datetime-local" value={dateValue} /><div className="tool-actions"><button className="secondary-button" onClick={run} type="button">转换为时间戳</button></div><p>datetime-local 按当前设备时区解释；两侧同填时结果会分别显示。</p></div><div className="tool-panel"><ToolLabel>结果</ToolLabel><ResultBox placeholder="转换结果会显示在这里。" value={result} />{error && <ToolError>{error}</ToolError>}<ResultActions filename="timestamp-result.txt" value={result} /></div></div>;
 }
 
 function JwtTool() {
@@ -357,7 +422,9 @@ function RegexTool() {
     try { return { value: testRegex(pattern, flags, input), error: "" }; } catch (cause) { return { value: null, error: errorMessage(cause, "正则表达式无效。") }; }
   }, [flags, input, pattern]);
   const resultText = tested.value?.matches.map((match) => match.value).join("\n") ?? "";
-  return <div className="tool-workspace-grid"><div className="tool-panel"><div className="field-grid"><div><ToolLabel htmlFor="expanded-regex-pattern">表达式</ToolLabel><input className="tool-input" id="expanded-regex-pattern" onChange={(event) => setPattern(event.target.value)} value={pattern} /></div><div><ToolLabel htmlFor="expanded-regex-flags">Flags</ToolLabel><input className="tool-input" id="expanded-regex-flags" onChange={(event) => setFlags(event.target.value)} value={flags} /></div></div><ToolLabel htmlFor="expanded-regex-input">测试文本</ToolLabel><textarea className="tool-textarea" id="expanded-regex-input" onChange={(event) => setInput(event.target.value)} value={input} />{tested.error && <ToolError>{tested.error}</ToolError>}<p>默认自动加入 g 以展示全部匹配；输入变化后结果实时更新。</p></div><div className="tool-panel"><ToolLabel>匹配结果（{tested.value?.matches.length ?? 0}）</ToolLabel>{tested.value && <RegexMatches matches={tested.value.matches} />}<ResultActions filename="regex-matches.txt" value={resultText} /></div></div>;
+  // ticket #19：匹配文本高亮预览 + 2000 条上限提示（对齐本地版 span.match-hl 与 guard）。
+  const segments = useMemo(() => (tested.value ? regexHighlightSegments(input, tested.value.matches) : []), [input, tested.value]);
+  return <div className="tool-workspace-grid"><div className="tool-panel"><div className="field-grid"><div><ToolLabel htmlFor="expanded-regex-pattern">表达式</ToolLabel><input className="tool-input" id="expanded-regex-pattern" onChange={(event) => setPattern(event.target.value)} value={pattern} /></div><div><ToolLabel htmlFor="expanded-regex-flags">Flags</ToolLabel><input className="tool-input" id="expanded-regex-flags" onChange={(event) => setFlags(event.target.value)} value={flags} /></div></div><ToolLabel htmlFor="expanded-regex-input">测试文本</ToolLabel><textarea className="tool-textarea" id="expanded-regex-input" onChange={(event) => setInput(event.target.value)} value={input} />{tested.error && <ToolError>{tested.error}</ToolError>}<p>默认自动加入 g 以展示全部匹配；输入变化后结果实时更新。</p></div><div className="tool-panel"><ToolLabel>匹配结果（{tested.value?.matches.length ?? 0}{tested.value?.capped ? "，已达上限 2000，超出部分未显示" : ""}）</ToolLabel>{segments.length > 0 && <div className="result-box" style={{ wordBreak: "break-all" }}>{segments.map((segment, index) => segment.matched ? <mark key={`${segment.text}-${index}`} style={{ background: "var(--blue-soft)", color: "inherit", borderRadius: 3 }}>{segment.text}</mark> : <span key={`${segment.text}-${index}`}>{segment.text}</span>)}</div>}{tested.value && <RegexMatches matches={tested.value.matches} />}<ResultActions filename="regex-matches.txt" value={resultText} /></div></div>;
 }
 
 function RegexProTool() {

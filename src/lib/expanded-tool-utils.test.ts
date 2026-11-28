@@ -17,11 +17,13 @@ import {
   encodeMorse,
   encodeUnicodeEscapes,
   formatChmodSymbolic,
+  detectTimestampUnit,
   formatJsonText,
   formatNdjsonText,
   generateMockData,
   generateUuidV4,
   hashText,
+  md5Hex,
   jsonToSchema,
   lookupHttpStatus,
   parseChmodMode,
@@ -29,6 +31,8 @@ import {
   parseJson,
   parseNdjson,
   parseUrlReference,
+  regexHighlightSegments,
+  relativeTimestamp,
   renderAsciiTable,
   runRegexPro,
   schemaToTypeScript,
@@ -119,5 +123,67 @@ describe("expanded local tool utilities", () => {
     expect(lookupHttpStatus(404)?.phrase).toBe("Not Found");
     expect(searchHttpReference("429").statuses[0].description).toContain("频率");
     expect(searchHttpReference("GET").methods[0]).toMatchObject({ method: "GET", safe: true });
+  });
+});
+
+// ticket #19 重叠工具补缺：MD5 / 时间戳自动识别 / 正则上限与高亮 / JSON 缩进 / URL 加号处理
+describe("expanded tool utilities overlap gaps (ticket #19)", () => {
+  it("computes MD5 for known vectors, including UTF-8 text", () => {
+    expect(md5Hex("")).toBe("d41d8cd98f00b204e9800998ecf8427e");
+    expect(md5Hex("hello world")).toBe("5eb63bbbe01eeed093cb22bb8f5acdc3");
+    expect(md5Hex("a")).toBe("0cc175b9c0f1b6a831c399e269772661");
+    expect(md5Hex("工具箱")).toBe("59ddf3cc5c481ff4fa090262e6747a74");
+    expect(md5Hex("The quick brown fox jumps over the lazy dog")).toBe("9e107d9d372bb6826bd81d3542a419d6");
+  });
+
+  it("detects timestamp units automatically and renders relative time against a fixed clock", () => {
+    expect(detectTimestampUnit(1764307200)).toBe("seconds");
+    expect(detectTimestampUnit(1764307200000)).toBe("milliseconds");
+    expect(detectTimestampUnit(-1764307200000)).toBe("milliseconds");
+    expect(detectTimestampUnit(999_999_999_99)).toBe("seconds");
+    expect(detectTimestampUnit(Number.NaN)).toBe("seconds");
+
+    const now = 1_700_000_000_000;
+    expect(relativeTimestamp(now - 30_000, now)).toBe("30 秒前");
+    expect(relativeTimestamp(now, now)).toBe("1 秒前");
+    expect(relativeTimestamp(now - 120_000, now)).toBe("2 分钟前");
+    expect(relativeTimestamp(now - 3 * 3_600_000, now)).toBe("3 小时前");
+    expect(relativeTimestamp(now - 2 * 86_400_000, now)).toBe("2 天前");
+    expect(relativeTimestamp(now + 90_000, now)).toBe("2 分钟后");
+  });
+
+  it("caps regex matches at 2000 with a flag and keeps normal results uncapped", () => {
+    const capped = testRegex("a", "g", "a".repeat(2500));
+    expect(capped.matches).toHaveLength(2000);
+    expect(capped.capped).toBe(true);
+    const normal = testRegex("a", "g", "aa");
+    expect(normal.matches).toHaveLength(2);
+    expect(normal.capped).toBe(false);
+    expect(testRegex("a", "g", "aa")).toMatchObject({ flags: "g", matches: [{ value: "a", index: 0 }, { value: "a", index: 1 }] });
+  });
+
+  it("builds highlight segments aligned with regex matches", () => {
+    const { matches } = testRegex("\\d+", "g", "a12b3");
+    expect(regexHighlightSegments("a12b3", matches)).toEqual([
+      { text: "a", matched: false },
+      { text: "12", matched: true },
+      { text: "b", matched: false },
+      { text: "3", matched: true },
+    ]);
+    expect(regexHighlightSegments("abc", [])).toEqual([{ text: "abc", matched: false }]);
+    expect(regexHighlightSegments("", testRegex("x", "g", "").matches).some((segment) => segment.matched)).toBe(false);
+  });
+
+  it("formats JSON with a configurable indent and keeps compact mode unchanged", () => {
+    expect(formatJsonText('{"a":{"b":1}}', false, 4)).toBe('{\n    "a": {\n        "b": 1\n    }\n}');
+    expect(formatJsonText('{"a":1}')).toBe('{\n  "a": 1\n}');
+    expect(formatJsonText('{ "a": 1 }', true)).toBe('{"a":1}');
+  });
+
+  it("optionally converts plus signs to spaces when decoding URLs", () => {
+    expect(transformUrlText("a+b%20c", "decode-component", true)).toBe("a b c");
+    expect(transformUrlText("a+b", "decode-component")).toBe("a+b");
+    expect(transformUrlText("a+b%20c", "decode-uri", true)).toBe("a b c");
+    expect(transformUrlText("a+b", "encode-component", true)).toBe("a%2Bb");
   });
 });

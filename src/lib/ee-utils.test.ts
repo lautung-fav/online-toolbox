@@ -10,6 +10,7 @@ import {
   fmtMult,
   formatPercent,
   formatSI,
+  formatSignificant,
   GOLD,
   multColor,
   nearestAbove,
@@ -370,6 +371,14 @@ describe("ee-utils solveDivider：分压/反馈", () => {
     const loose = bestDividerPairs(0.42, 3);
     expect(loose).toHaveLength(3);
     expect(Math.abs(loose[0].ratio - 0.42)).toBeLessThanOrEqual(Math.abs(loose[1].ratio - 0.42));
+  });
+
+  it("formats 6-significant-digit values without exponent notation (ticket #19)", () => {
+    expect(formatSignificant(4.7e9, 6)).toBe("4700000000");
+    expect(formatSignificant(0.1, 6)).toBe("0.1");
+    expect(formatSignificant(1 / 3, 6)).toBe("0.333333");
+    expect(formatSignificant(4700, 6)).toBe("4700");
+    expect(formatSignificant(Number.NaN, 6)).toBe("—");
   });
 });
 
