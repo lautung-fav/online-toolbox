@@ -88,6 +88,57 @@ export function EETools({ toolId }: { toolId: string }) {
   return null;
 }
 
+// ---------- 共享结果渲染 ----------
+// 17 个工具的结果区形状一致（match-list 行 + warn/普通 notes），copy 文本同构，在此收敛；
+// 特殊布局（色环条的 BandStrip 夹在 rows 与 notes 之间）用 ResultRows / ResultNotes 分体组合。
+
+interface ResultRowView {
+  label: string;
+  value: string;
+}
+
+interface ResultNoteView {
+  text: string;
+  warn: boolean;
+}
+
+/** 结果行列表：非空渲染 match-list，空渲染占位提示。 */
+function ResultRows({ rows, placeholder }: { rows: readonly ResultRowView[]; placeholder: string }) {
+  return rows.length ? (
+    <div className="match-list">
+      {rows.map((row) => (
+        <div className="match-item" key={row.label}>
+          <strong>{row.label}</strong>
+          <span> · {row.value}</span>
+        </div>
+      ))}
+    </div>
+  ) : (
+    <div className="result-box muted">{placeholder}</div>
+  );
+}
+
+/** 结果 notes：warn 行走 ToolError，其余为普通段落。 */
+function ResultNotes({ notes }: { notes: readonly ResultNoteView[] }) {
+  return (
+    <>
+      {notes.map((note) => note.warn
+        ? <ToolError key={note.text}>{note.text}</ToolError>
+        : <p key={note.text}>{note.text}</p>)}
+    </>
+  );
+}
+
+/** copy 文本基础行：「标签：值」+ 可选 notes 文本行（顺序与结果区一致）。 */
+function resultToLines(rows: readonly ResultRowView[], notes: readonly ResultNoteView[] = []): string[] {
+  return [...rows.map((row) => `${row.label}：${row.value}`), ...notes.map((note) => note.text)];
+}
+
+/** 标准结果 copy 文本：rows + notes 按行拼接（特殊工具在 resultToLines 基础上追加行）。 */
+function resultToText(rows: readonly ResultRowView[], notes: readonly ResultNoteView[] = []): string {
+  return resultToLines(rows, notes).join("\n");
+}
+
 const ohmFields: { key: keyof OhmInputs; label: string; placeholder: string }[] = [
   { key: "v", label: "电压 V（V）", placeholder: "如 5 / 3V3" },
   { key: "i", label: "电流 I（A）", placeholder: "如 20m" },
@@ -98,10 +149,7 @@ const ohmFields: { key: keyof OhmInputs; label: string; placeholder: string }[] 
 function OhmsLawTool() {
   const [values, setValues] = useState<OhmInputs>({ v: "5", i: "", r: "1k", p: "" });
   const result = useMemo(() => solveOhm(values), [values]);
-  const copyText = useMemo(
-    () => result.rows.map((row) => `${row.label}：${row.value}`).join("\n"),
-    [result],
-  );
+  const copyText = useMemo(() => resultToText(result.rows), [result]);
   return (
     <div className="tool-workspace-grid">
       <div className="tool-panel">
@@ -124,21 +172,8 @@ function OhmsLawTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>计算结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">至少输入两个量后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="至少输入两个量后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
     </div>
@@ -164,14 +199,13 @@ function VoltageDividerTool() {
   const [mode, setMode] = useState<DividerMode>("out");
   const [values, setValues] = useState<DividerInputs>({ vin: "5", r1: "10k", r2: "10k", vout: "3.3", vref: "1.25", r2b: "10k" });
   const result = useMemo(() => solveDivider(mode, values), [mode, values]);
-  const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of result.notes) lines.push(note.text);
-    result.suggestions.forEach((pair, index) => {
-      lines.push(`#${index + 1} R1=${formatSI(pair.r1, "Ω")} R2=${formatSI(pair.r2, "Ω")} 比例=${formatPercent(pair.ratio)} 误差=${formatPercent(pair.error)}`);
-    });
-    return lines.join("\n");
-  }, [result]);
+  const copyText = useMemo(
+    () => [
+      ...resultToLines(result.rows, result.notes),
+      ...result.suggestions.map((pair, index) => `#${index + 1} R1=${formatSI(pair.r1, "Ω")} R2=${formatSI(pair.r2, "Ω")} 比例=${formatPercent(pair.ratio)} 误差=${formatPercent(pair.error)}`),
+    ].join("\n"),
+    [result],
+  );
   return (
     <div className="tool-workspace-grid">
       <div className="tool-panel">
@@ -200,21 +234,8 @@ function VoltageDividerTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>计算结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">按所选模式输入参数后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="按所选模式输入参数后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         {result.suggestions.length > 0 && (
           <>
             <ToolLabel>E24 组合建议（1k–1M）</ToolLabel>
@@ -268,11 +289,7 @@ function LedResistorTool() {
     [vs, vfPreset, vfCustom, count, current],
   );
   const result = useMemo(() => solveLed(inputs), [inputs]);
-  const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of result.notes) lines.push(note.text);
-    return lines.join("\n");
-  }, [result]);
+  const copyText = useMemo(() => resultToText(result.rows, result.notes), [result]);
   return (
     <div className="tool-workspace-grid">
       <div className="tool-panel">
@@ -329,21 +346,8 @@ function LedResistorTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>计算结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">输入电源电压、Vf 与工作电流后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="输入电源电压、Vf 与工作电流后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
     </div>
@@ -476,11 +480,7 @@ function ResistorColorCodeTool() {
   const forwardResult = useMemo(() => solveResistorForward(forward), [forward]);
   const reverseResult = useMemo(() => solveResistorReverse(revValue, revBands, revTol), [revValue, revBands, revTol]);
 
-  const forwardCopy = useMemo(() => {
-    const lines = forwardResult.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of forwardResult.notes) lines.push(note.text);
-    return lines.join("\n");
-  }, [forwardResult]);
+  const forwardCopy = useMemo(() => resultToText(forwardResult.rows, forwardResult.notes), [forwardResult]);
 
   const bandCount = Number.parseInt(forward.bandCount, 10);
   const digitSelect = (key: "d1" | "d2" | "d3", id: string, label: string) => (
@@ -549,22 +549,9 @@ function ResistorColorCodeTool() {
         </div>
         <div className="tool-panel">
           <ToolLabel>阻值结果</ToolLabel>
-          {forwardResult.rows.length ? (
-            <div className="match-list">
-              {forwardResult.rows.map((row) => (
-                <div className="match-item" key={row.label}>
-                  <strong>{row.label}</strong>
-                  <span> · {row.value}</span>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="result-box muted">选择色环后，结果会显示在这里。</div>
-          )}
+          <ResultRows rows={forwardResult.rows} placeholder="选择色环后，结果会显示在这里。" />
           <BandStrip bands={forwardResult.bands} />
-          {forwardResult.notes.map((note) => note.warn
-            ? <ToolError key={note.text}>{note.text}</ToolError>
-            : <p key={note.text}>{note.text}</p>)}
+          <ResultNotes notes={forwardResult.notes} />
           <div className="tool-actions"><CopyButton text={forwardCopy} /></div>
         </div>
       </div>
@@ -633,13 +620,13 @@ function ESeriesTool() {
   const [series, setSeries] = useState("24");
   const result = useMemo(() => solveEseries(value, Number.parseInt(series, 10)), [value, series]);
   const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of result.notes) lines.push(note.text);
     const tableLines = (pairs: typeof result.seriesPairs, op: string) => pairs.map((pair, index) =>
       `#${index + 1} Ra=${formatSI(pair.a, "Ω")} Rb=${formatSI(pair.b, "Ω")} ${op}=${formatSI(pair.v, "Ω", 5)} 误差=${formatPercent(pair.error)}`);
-    lines.push("串联逼近（两只 E24）", ...tableLines(result.seriesPairs, "合成值"));
-    lines.push("并联逼近（两只 E24）", ...tableLines(result.parallelPairs, "合成值"));
-    return lines.join("\n");
+    return [
+      ...resultToLines(result.rows, result.notes),
+      "串联逼近（两只 E24）", ...tableLines(result.seriesPairs, "合成值"),
+      "并联逼近（两只 E24）", ...tableLines(result.parallelPairs, "合成值"),
+    ].join("\n");
   }, [result]);
   return (
     <div className="tool-workspace-grid">
@@ -666,21 +653,8 @@ function ESeriesTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>查询结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">输入目标阻值后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="输入目标阻值后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         {result.seriesPairs.length > 0 && (
           <>
             <ToolLabel>串联逼近（两只 E24）</ToolLabel>
@@ -734,11 +708,7 @@ function ESeriesTool() {
 function EnergyStorageTool() {
   const [values, setValues] = useState<EnergyInputs>({ c: "100u", v: "5", l: "1m", i: "1" });
   const result = useMemo(() => solveEnergy(values), [values]);
-  const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of result.notes) lines.push(note.text);
-    return lines.join("\n");
-  }, [result]);
+  const copyText = useMemo(() => resultToText(result.rows, result.notes), [result]);
   const fields: { key: keyof EnergyInputs; id: string; label: string; placeholder: string }[] = [
     { key: "c", id: "en-c", label: "电容 C（F）", placeholder: "如 100u" },
     { key: "v", id: "en-v", label: "电容电压 V（V）", placeholder: "如 5 / 3V3" },
@@ -767,21 +737,8 @@ function EnergyStorageTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>计算结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">输入 C 与 V，或 L 与 I 后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="输入 C 与 V，或 L 与 I 后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
     </div>
@@ -793,14 +750,13 @@ function EnergyStorageTool() {
 function RcTimeConstantTool() {
   const [values, setValues] = useState<RcInputs>({ r: "10k", c: "100n" });
   const result = useMemo(() => solveRc(values), [values]);
-  const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    if (result.rows.length) {
-      lines.push(`充电 1τ–5τ：${RC_TAU_TABLE.charge.join(" / ")}`);
-      lines.push(`放电 1τ–5τ：${RC_TAU_TABLE.discharge.join(" / ")}`);
-    }
-    return lines.join("\n");
-  }, [result]);
+  const copyText = useMemo(
+    () => [
+      ...resultToLines(result.rows),
+      ...(result.rows.length ? [`充电 1τ–5τ：${RC_TAU_TABLE.charge.join(" / ")}`, `放电 1τ–5τ：${RC_TAU_TABLE.discharge.join(" / ")}`] : []),
+    ].join("\n"),
+    [result],
+  );
   return (
     <div className="tool-workspace-grid">
       <div className="tool-panel">
@@ -826,21 +782,8 @@ function RcTimeConstantTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>计算结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">输入 R 与 C 后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="输入 R 与 C 后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         <ToolLabel>1τ–5τ 充放电节点</ToolLabel>
         <div className="resource-table-wrap">
           <table className="resource-table">
@@ -870,11 +813,7 @@ function RcTimeConstantTool() {
 function ReactanceResonanceTool() {
   const [values, setValues] = useState<ReactanceInputs>({ f: "1k", c: "100n", l: "10m", r: "100" });
   const result = useMemo(() => solveReactance(values), [values]);
-  const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of result.notes) lines.push(note.text);
-    return lines.join("\n");
-  }, [result]);
+  const copyText = useMemo(() => resultToText(result.rows, result.notes), [result]);
   const fields: { key: keyof ReactanceInputs; id: string; label: string; placeholder: string }[] = [
     { key: "f", id: "rx-f", label: "频率 f（Hz）", placeholder: "如 1k" },
     { key: "c", id: "rx-c", label: "电容 C（F）", placeholder: "如 100n（可留空）" },
@@ -903,21 +842,8 @@ function ReactanceResonanceTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>计算结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">输入频率与 C / L 后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="输入频率与 C / L 后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
     </div>
@@ -935,11 +861,7 @@ function Timer555Tool() {
   const [mode, setMode] = useState<Timer555Mode>("astable");
   const [values, setValues] = useState<Timer555Inputs>({ c: "1u", r1: "4.7k", r2: "47k", rm: "10k" });
   const result = useMemo(() => solveTimer555(mode, values), [mode, values]);
-  const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of result.notes) lines.push(note.text);
-    return lines.join("\n");
-  }, [result]);
+  const copyText = useMemo(() => resultToText(result.rows, result.notes), [result]);
   return (
     <div className="tool-workspace-grid">
       <div className="tool-panel">
@@ -999,21 +921,8 @@ function Timer555Tool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>计算结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">按所选模式输入参数后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="按所选模式输入参数后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
     </div>
@@ -1037,11 +946,7 @@ const pcbLayerOptions: readonly { value: string; label: string }[] = [
 function PcbTraceWidthTool() {
   const [values, setValues] = useState<PcbTraceInputs>({ i: "1", dt: "10", oz: "1", layer: "ext", len: "50" });
   const result = useMemo(() => solvePcbTrace(values), [values]);
-  const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of result.notes) lines.push(note.text);
-    return lines.join("\n");
-  }, [result]);
+  const copyText = useMemo(() => resultToText(result.rows, result.notes), [result]);
   return (
     <div className="tool-workspace-grid">
       <div className="tool-panel">
@@ -1094,21 +999,8 @@ function PcbTraceWidthTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>计算结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">输入电流与允许温升后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="输入电流与允许温升后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
     </div>
@@ -1120,11 +1012,7 @@ function PcbTraceWidthTool() {
 function AwgWireGaugeTool() {
   const [n, setN] = useState("20");
   const result: AwgResult = useMemo(() => solveAwg(n), [n]);
-  const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of result.notes) lines.push(note.text);
-    return lines.join("\n");
-  }, [result]);
+  const copyText = useMemo(() => resultToText(result.rows, result.notes), [result]);
   return (
     <div className="tool-workspace-grid">
       <div className="tool-panel">
@@ -1143,21 +1031,8 @@ function AwgWireGaugeTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>换算结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">输入 −3 ~ 40 的 AWG 编号后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="输入 −3 ~ 40 的 AWG 编号后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
     </div>
@@ -1180,11 +1055,7 @@ function BigintCalcTool() {
   const [op, setOp] = useState<BigintOp>("mul");
   const [b, setB] = useState("987654321");
   const result = useMemo(() => solveBigint(a, op, b), [a, op, b]);
-  const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of result.notes) lines.push(note.text);
-    return lines.join("\n");
-  }, [result]);
+  const copyText = useMemo(() => resultToText(result.rows, result.notes), [result]);
   return (
     <div className="tool-workspace-grid">
       <div className="tool-panel">
@@ -1217,21 +1088,8 @@ function BigintCalcTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>计算结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">输入两个操作数后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="输入两个操作数后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
     </div>
@@ -1270,11 +1128,7 @@ function BitwiseOpsTool() {
     shift,
   }), [a, aBase, b, bBase, width, shift]);
   const result = useMemo(() => solveBitops(inputs), [inputs]);
-  const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of result.notes) lines.push(note.text);
-    return lines.join("\n");
-  }, [result]);
+  const copyText = useMemo(() => resultToText(result.rows, result.notes), [result]);
   return (
     <div className="tool-workspace-grid">
       <div className="tool-panel">
@@ -1334,21 +1188,8 @@ function BitwiseOpsTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>计算结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">输入操作数后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="输入操作数后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
     </div>
@@ -1362,11 +1203,7 @@ function Ieee754InspectTool() {
   const [hex32, setHex32] = useState("");
   const [hex64, setHex64] = useState("");
   const result = useMemo(() => solveFloat754({ num, hex32, hex64 }), [num, hex32, hex64]);
-  const copyText = useMemo(() => {
-    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
-    for (const note of result.notes) lines.push(note.text);
-    return lines.join("\n");
-  }, [result]);
+  const copyText = useMemo(() => resultToText(result.rows, result.notes), [result]);
   return (
     <div className="tool-workspace-grid">
       <div className="tool-panel">
@@ -1399,21 +1236,8 @@ function Ieee754InspectTool() {
       </div>
       <div className="tool-panel">
         <ToolLabel>分解结果</ToolLabel>
-        {result.rows.length ? (
-          <div className="match-list">
-            {result.rows.map((row) => (
-              <div className="match-item" key={row.label}>
-                <strong>{row.label}</strong>
-                <span> · {row.value}</span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <div className="result-box muted">输入十进制数值或 HEX（任一侧即可）后，结果会显示在这里。</div>
-        )}
-        {result.notes.map((note) => note.warn
-          ? <ToolError key={note.text}>{note.text}</ToolError>
-          : <p key={note.text}>{note.text}</p>)}
+        <ResultRows rows={result.rows} placeholder="输入十进制数值或 HEX（任一侧即可）后，结果会显示在这里。" />
+        <ResultNotes notes={result.notes} />
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
     </div>
@@ -1511,26 +1335,35 @@ function HttpStatusCodesTool() {
 
 // ---------- 公式速查（内容型参考页） ----------
 
-function FormulaCell({ segments }: { segments: readonly FormulaSegment[] }) {
+// 行内代码样式：FormulaCell 与公式 notes 共用，避免两处 inline style 漂移。
+const FORMULA_CODE_STYLE: React.CSSProperties = {
+  background: "var(--surface-subtle)",
+  border: "1px solid var(--line)",
+  borderRadius: 4,
+  fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
+  fontSize: 12,
+  padding: "1px 5px",
+};
+
+/** 公式片段渲染：code 段走统一行内代码样式，普通段为纯文本 span。 */
+function FormulaSegments({ segments }: { segments: readonly FormulaSegment[] }) {
   return (
-    <td style={{ whiteSpace: "normal" }}>
+    <>
       {segments.map((segment, index) => segment.code
         ? (
-          <code
-            key={`${index}:${segment.text}`}
-            style={{
-              background: "var(--surface-subtle)",
-              border: "1px solid var(--line)",
-              borderRadius: 4,
-              fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-              fontSize: 12,
-              padding: "1px 5px",
-            }}
-          >
+          <code key={`${index}:${segment.text}`} style={FORMULA_CODE_STYLE}>
             {segment.text}
           </code>
         )
         : <span key={`${index}:${segment.text}`}>{segment.text}</span>)}
+    </>
+  );
+}
+
+function FormulaCell({ segments }: { segments: readonly FormulaSegment[] }) {
+  return (
+    <td style={{ whiteSpace: "normal" }}>
+      <FormulaSegments segments={segments} />
     </td>
   );
 }
@@ -1556,23 +1389,7 @@ function EeFormulasTool() {
       </div>
       {EE_FORMULA_NOTES.map((segments, index) => (
         <p key={index}>
-          {segments.map((segment, segmentIndex) => segment.code
-            ? (
-              <code
-                key={`${segmentIndex}:${segment.text}`}
-                style={{
-                  background: "var(--surface-subtle)",
-                  border: "1px solid var(--line)",
-                  borderRadius: 4,
-                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
-                  fontSize: 12,
-                  padding: "1px 5px",
-                }}
-              >
-                {segment.text}
-              </code>
-            )
-            : <span key={`${segmentIndex}:${segment.text}`}>{segment.text}</span>)}
+          <FormulaSegments segments={segments} />
         </p>
       ))}
     </div>
