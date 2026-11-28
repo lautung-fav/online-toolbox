@@ -1328,8 +1328,6 @@ export function unescapeHtmlEntities(input: string): string {
     .replace(/&amp;/g, "&");
 }
 
-// ---------- HTTP 状态码 ----------
-
 // HTTP 状态码参考已并入单一数据源 src/lib/http-reference.ts（lautung/online-toolbox#24），
 // ee-tools 的 http-status-codes 工具改从该模块消费。
 

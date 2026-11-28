@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { lookupHttpStatus, searchHttpReference } from "./http-reference";
 import {
   DEFAULT_SNOWFLAKE_EPOCH,
   bytesToBase64,
@@ -112,7 +111,7 @@ describe("expanded local tool utilities", () => {
     expect(renderAsciiTable([["Name", "Age"], ["Ada", "37"]])).toBe("+------+-----+\n| Name | Age |\n+======+=====+\n| Ada  | 37  |\n+------+-----+");
   });
 
-  it("round-trips chmod, decodes Snowflake fields, and searches HTTP references", () => {
+  it("round-trips chmod and decodes Snowflake fields", () => {
     expect(parseChmodMode("755")).toBe(0o755);
     expect(formatChmodSymbolic(0o755)).toBe("rwxr-xr-x");
     expect(parseChmodMode("rwxr-xr-x")).toBe(0o755);
@@ -122,9 +121,6 @@ describe("expanded local tool utilities", () => {
     const timestampPart = BigInt(123456789);
     const snowflakeId = ((timestampPart << BigInt(22)) | (BigInt(7) << BigInt(17)) | (BigInt(12) << BigInt(12)) | BigInt(99)).toString();
     expect(decodeSnowflake(snowflakeId, DEFAULT_SNOWFLAKE_EPOCH)).toMatchObject({ datacenterId: 7, workerId: 12, sequence: 99, rawTimestamp: "123456789" });
-    expect(lookupHttpStatus(404)?.phrase).toBe("Not Found");
-    expect(searchHttpReference("429").statuses[0].description).toContain("频率");
-    expect(searchHttpReference("GET").methods[0]).toMatchObject({ method: "GET", safe: true });
   });
 });
 

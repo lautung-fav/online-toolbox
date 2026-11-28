@@ -486,13 +486,18 @@ export function convertCase(input: string, mode: CaseConvertMode): string {
   return words.join("_").toLocaleUpperCase();
 }
 
+// 字节数组 → 小写十六进制串，本文件 MD5 / SHA / HMAC / UUID 等多处共用同一编码形态。
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export type HashAlgorithm = "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512";
 
 export async function hashText(input: string, algorithm: HashAlgorithm): Promise<string> {
   const runtimeCrypto = globalThis.crypto;
   if (!runtimeCrypto?.subtle) throw new Error("当前浏览器不支持 Web Crypto，无法安全计算哈希。");
   const buffer = await runtimeCrypto.subtle.digest(algorithm, new TextEncoder().encode(input));
-  return Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return bytesToHex(new Uint8Array(buffer));
 }
 
 // ticket #19：纯 JS MD5（对齐本地版 app.js md5Bytes），供 hash 工具与 SHA 家族并列输出。
@@ -549,7 +554,7 @@ export function md5Bytes(message: Uint8Array): string {
   outputView.setInt32(4, b0, true);
   outputView.setInt32(8, c0, true);
   outputView.setInt32(12, d0, true);
-  return Array.from(output, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return bytesToHex(output);
 }
 
 export function md5Hex(input: string): string {
@@ -563,7 +568,7 @@ export async function hmacHex(algorithm: HashAlgorithm, key: string, message: st
   const encoder = new TextEncoder();
   const cryptoKey = await runtimeCrypto.subtle.importKey("raw", encoder.encode(key), { name: "HMAC", hash: algorithm }, false, ["sign"]);
   const signature = await runtimeCrypto.subtle.sign("HMAC", cryptoKey, encoder.encode(message));
-  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return bytesToHex(new Uint8Array(signature));
 }
 
 export function generateUuidV4(count = 1): string[] {
@@ -576,7 +581,7 @@ export function generateUuidV4(count = 1): string[] {
     runtimeCrypto.getRandomValues(bytes);
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const hex = bytesToHex(bytes);
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   });
 }
@@ -688,14 +693,15 @@ const SUPPORTS_D_FLAG = (() => {
   }
 })();
 
-function compileRegex(pattern: string, flags: string, withIndices: boolean): RegExp {
-  const effective = withIndices && SUPPORTS_D_FLAG && !flags.includes("d") ? `${flags}d` : flags;
+// 恒定请求捕获组 indices（正则高亮依赖 d 标志），运行环境不支持时静默降级。
+function compileRegex(pattern: string, flags: string): RegExp {
+  const effective = SUPPORTS_D_FLAG && !flags.includes("d") ? `${flags}d` : flags;
   return new RegExp(pattern, effective);
 }
 
 export function testRegex(pattern: string, flags: string, input: string): RegexTestResult {
   const normalizedFlags = globalRegexFlags(flags);
-  const regex = compileRegex(pattern, normalizedFlags, true);
+  const regex = compileRegex(pattern, normalizedFlags);
   const matches: RegexMatch[] = [];
   let capped = false;
   let match: RegExpExecArray | null;
@@ -843,7 +849,7 @@ function mockUuid(random: MockRandom): string {
   const bytes = Uint8Array.from({ length: 16 }, () => Math.floor(Math.max(0, Math.min(0.999999999, random())) * 256));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const hex = bytesToHex(bytes);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 

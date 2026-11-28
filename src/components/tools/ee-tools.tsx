@@ -43,7 +43,7 @@ import {
   type Timer555Inputs,
   type Timer555Mode,
 } from "@/lib/ee-utils";
-import { filterHttpCodes, HTTP_STATUS_REFERENCES } from "@/lib/http-reference";
+import { HTTP_STATUS_REFERENCES, searchHttpReference } from "@/lib/http-reference";
 import { CopyButton, ToolError, ToolLabel } from "./shared";
 
 export const EE_TOOL_IDS = [
@@ -1296,7 +1296,7 @@ function HtmlEntitiesTool() {
 
 function HttpStatusCodesTool() {
   const [query, setQuery] = useState("");
-  const list = useMemo(() => filterHttpCodes(query), [query]);
+  const list = useMemo(() => searchHttpReference(query).statuses, [query]);
   return (
     <div className="tool-panel">
       <ToolLabel htmlFor="http-filter">筛选（状态码 / 短语 / 说明）</ToolLabel>

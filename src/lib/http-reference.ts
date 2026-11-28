@@ -84,8 +84,3 @@ export function searchHttpReference(query: string): { statuses: HttpStatusRefere
     methods: HTTP_METHOD_REFERENCES.filter((entry) => `${entry.method} ${entry.description}`.toLocaleLowerCase().includes(normalized)),
   };
 }
-
-/** 状态码筛选（ee-tools http-status-codes 工具用），口径与 searchHttpReference 的状态码一致。 */
-export function filterHttpCodes(query: string): readonly HttpStatusReference[] {
-  return searchHttpReference(query).statuses;
-}
