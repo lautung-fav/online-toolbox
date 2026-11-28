@@ -7,8 +7,6 @@ import {
   EE_FORMULA_NOTES,
   EE_FORMULA_ROWS,
   escapeHtmlEntities,
-  filterHttpCodes,
-  HTTP_CODES,
   E12,
   E24,
   E6,
@@ -1507,42 +1505,7 @@ describe("HTML 实体转义/还原", () => {
   });
 });
 
-describe("HTTP 状态码", () => {
-  it("HTTP_CODES 共 35 条，码点顺序与本地版一致", () => {
-    expect(HTTP_CODES).toHaveLength(35);
-    expect(HTTP_CODES.map(([code]) => code)).toEqual([
-      100, 101, 200, 201, 202, 204, 206, 301, 302, 303, 304, 307, 308, 400, 401, 403, 404, 405,
-      408, 409, 410, 413, 414, 415, 418, 422, 429, 431, 451, 500, 501, 502, 503, 504, 505,
-    ]);
-  });
-
-  it("关键条目内容与本地版一致（首条、418 彩蛋、451、末条）", () => {
-    expect(HTTP_CODES[0]).toEqual([100, "Continue", "继续：已收到请求头，客户端应继续发送主体"]);
-    expect(HTTP_CODES).toContainEqual([418, "I'm a teapot", "我是一个茶壶（彩蛋）"]);
-    expect(HTTP_CODES).toContainEqual([451, "Unavailable For Legal Reasons", "因法律原因不可用"]);
-    expect(HTTP_CODES[HTTP_CODES.length - 1]).toEqual([
-      505, "HTTP Version Not Supported", "HTTP 版本不支持",
-    ]);
-  });
-
-  it("筛选：数字 / 英文短语 / 中文说明，大小写不敏感", () => {
-    expect(filterHttpCodes("404").map(([code]) => code)).toEqual([404]);
-    expect(filterHttpCodes("not found").map(([code]) => code)).toEqual([404]);
-    expect(filterHttpCodes("TEAPOT").map(([code]) => code)).toEqual([418]);
-    expect(filterHttpCodes("重定向").map(([code]) => code)).toEqual([301, 302, 307, 308]);
-    expect(filterHttpCodes("redirect").map(([code]) => code)).toEqual([307, 308]);
-    expect(filterHttpCodes("限流").map(([code]) => code)).toEqual([429]);
-    expect(filterHttpCodes("40").map(([code]) => code)).toEqual([
-      400, 401, 403, 404, 405, 408, 409,
-    ]);
-  });
-
-  it("空查询（含纯空白）返回全表；2xx 无命中（与本地版一致）", () => {
-    expect(filterHttpCodes("")).toHaveLength(35);
-    expect(filterHttpCodes("   ")).toHaveLength(35);
-    expect(filterHttpCodes("2xx")).toEqual([]);
-  });
-});
+// HTTP 状态码用例已随 HTTP_CODES/filterHttpCodes 迁往 src/lib/http-reference.test.ts（lautung/online-toolbox#24）。
 
 describe("公式速查数据", () => {
   it("11 个主题与本地版公式页一致", () => {
