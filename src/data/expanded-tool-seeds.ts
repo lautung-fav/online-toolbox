@@ -27,6 +27,7 @@ export const expandedCategorySeeds = [
   { id: "life", label: "生活与杂务", description: "日常计划、计时、健康、打印、测量和生活查询工具。", icon: "🧮" },
   { id: "finance", label: "财务与计算", description: "贷款、税费、投资、汇率和消费决策计算工具。", icon: "💰" },
   { id: "css", label: "CSS 生成器", description: "可视化生成渐变、阴影、曲线、圆角、剪切路径和布局 CSS。", icon: "🎨" },
+  { id: "ee", label: "电子工程", description: "欧姆定律、分压/反馈、E 系列与色环等电子工程计算工具。", icon: "⚡" },
   { id: "puzzle", label: "益智游戏", description: "通过魔方、棋局和翻卡游戏进行休闲益智练习。", icon: "🧩" },
 ] as const satisfies readonly ExpandedCategorySeed[];
 
@@ -1830,5 +1831,21 @@ export const expandedToolSeeds = [
     categoryId: "puzzle",
     iconEmoji: "🃏",
     keywords: ["memory","match","翻卡配对"],
+  },
+  {
+    slug: "ohms-law",
+    title: "欧姆定律",
+    description: "V/I/R/P 任意两个量求其余两个·三量一致性检查·支持 4k7、10m、3V3 工程写法·4 位有效数字",
+    categoryId: "ee",
+    iconEmoji: "⚡",
+    keywords: ["ohm","ohms law","欧姆定律","电压","电流","电阻","功率"],
+  },
+  {
+    slug: "voltage-divider",
+    title: "分压/反馈",
+    description: "Vout = Vin·R2/(R1+R2)·已知目标 Vout 求 R2·LDO 反馈分压求 R1·E24/E96 标称取整·E24 组合建议表",
+    categoryId: "ee",
+    iconEmoji: "🔀",
+    keywords: ["voltage","divider","voltage divider","分压","反馈","LDO","E24","E96"],
   },
 ] as const satisfies readonly ExpandedToolSeed[];
