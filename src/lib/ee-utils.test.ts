@@ -8,21 +8,28 @@ import {
   E24,
   E6,
   fmtMult,
+  formatFloatValue,
   formatPercent,
   formatSI,
   formatSignificant,
   GOLD,
+  groupDigits,
   multColor,
   nearestAbove,
+  parseBigIntRadix,
+  parseBigPrefixed,
   parseSI,
   RC_TAU_TABLE,
   SERIES_TOLERANCE,
   seriesBase,
   SILVER,
   solveAwg,
+  solveBigint,
+  solveBitops,
   solveDivider,
   solveEnergy,
   solveEseries,
+  solveFloat754,
   solveLed,
   solveOhm,
   solvePcbTrace,
@@ -34,6 +41,8 @@ import {
   TC_DIGIT,
   tolColor,
   valueToBands,
+  type BitopsInputs,
+  type ToolRow,
 } from "./ee-utils";
 
 describe("ee-utils parseSI：SI 工程写法解析", () => {
@@ -1051,5 +1060,386 @@ describe("ee-utils solveAwg：AWG 线规", () => {
       expect(result.rows).toEqual([]);
       expect(result.notes).toEqual([{ warn: false, text: "请输入 −3 ~ 40 的 AWG 编号（00 = −1）。" }]);
     }
+  });
+});
+
+// ---------- 大整数运算（对齐本地 toolBigint，app.js:797-836） ----------
+
+describe("ee-utils 大整数运算：parseBigPrefixed 与 groupDigits", () => {
+  it("解析 0x/0b/0o 前缀、下划线与空白分隔、正负号", () => {
+    expect(parseBigPrefixed("0xFF")).toBe(BigInt(255));
+    expect(parseBigPrefixed("0b1010")).toBe(BigInt(10));
+    expect(parseBigPrefixed("0o777")).toBe(BigInt(511));
+    expect(parseBigPrefixed("  1_000  ")).toBe(BigInt(1000));
+    expect(parseBigPrefixed("+42")).toBe(BigInt(42));
+    expect(parseBigPrefixed("-5")).toBe(BigInt(-5));
+    expect(parseBigPrefixed("123456789")).toBe(BigInt(123456789));
+    // 空白分隔符在解析前剥除：12 34 → 1234
+    expect(parseBigPrefixed("12 34")).toBe(BigInt(1234));
+  });
+
+  it("负号与前缀组合（本地版此处抛 SyntaxError，移植修复为返回正确值）", () => {
+    expect(parseBigPrefixed("-0x10")).toBe(BigInt(-16));
+    expect(parseBigPrefixed("-0b101")).toBe(BigInt(-5));
+    expect(parseBigPrefixed("-0o7")).toBe(BigInt(-7));
+  });
+
+  it("非法与空输入返回 null", () => {
+    for (const raw of ["abc", "1.5", "", "0x", "1z", "0b12"]) {
+      expect(parseBigPrefixed(raw)).toBeNull();
+    }
+  });
+
+  it("groupDigits：千位 3 位分组、负号前置、4 位十六进制分组", () => {
+    expect(groupDigits("121932631112635269", 3)).toBe("121 932 631 112 635 269");
+    expect(groupDigits("-15", 3)).toBe("-15");
+    expect(groupDigits("1234567", 4)).toBe("123 4567");
+    expect(groupDigits("255", 4)).toBe("255");
+    expect(groupDigits("00000000", 4)).toBe("0000 0000");
+  });
+});
+
+describe("ee-utils 大整数运算：solveBigint", () => {
+  it("乘法 123456789 × 987654321 → 十进制/十六进制/位数三行", () => {
+    const result = solveBigint("123456789", "mul", "987654321");
+    expect(result.rows).toEqual([
+      { label: "结果（十进制）", value: "121 932 631 112 635 269" },
+      { label: "结果（十六进制）", value: "0x1B1 3114 FBFF 5385" },
+      { label: "结果位数（十进制）", value: "18 位" },
+    ]);
+    expect(result.notes).toEqual([]);
+  });
+
+  it("十六进制操作数加法 → 0x 前缀 + 4 位分组大写；负结果负号前置", () => {
+    expect(solveBigint("0xDEADBEEF", "add", "0x1").rows[1].value).toBe("0xDEAD BEF0");
+    expect(solveBigint("-5", "sub", "10").rows[0].value).toBe("-15");
+    expect(solveBigint("-5", "sub", "10").rows[1].value).toBe("-0xF");
+  });
+
+  it("div 整除（向零截断）与 mod", () => {
+    expect(solveBigint("-7", "div", "2").rows[0].value).toBe("-3");
+    expect(solveBigint("123", "mod", "45").rows[0].value).toBe("33");
+  });
+
+  it("除数为 0 / 模数为 0 → warn", () => {
+    expect(solveBigint("1", "div", "0").notes).toEqual([{ text: "✗ 除数为 0。", warn: true }]);
+    expect(solveBigint("1", "mod", "0").notes).toEqual([{ text: "✗ 模数为 0。", warn: true }]);
+    expect(solveBigint("1", "div", "0").rows).toEqual([]);
+  });
+
+  it("操作数无法解析 → 提示支持十进制与 0x/0b/0o 前缀", () => {
+    expect(solveBigint("abc", "add", "1").notes).toEqual([
+      { text: "操作数无法解析（支持十进制与 0x/0b/0o 前缀）。", warn: true },
+    ]);
+  });
+
+  it("pow：2^4096 可显示（1234 位），2^4097 → 指数过大", () => {
+    const ok = solveBigint("2", "pow", "4096");
+    expect(ok.notes).toEqual([]);
+    expect(ok.rows[0].value.replace(/ /gu, "").length).toBe(1234);
+    expect(ok.rows[0].value.startsWith("1 044 388 881")).toBe(true);
+    expect(ok.rows[1].value.startsWith("0x1 0000")).toBe(true);
+    expect(ok.rows[2].value).toBe("1234 位");
+    expect(solveBigint("2", "pow", "4097").notes).toEqual([{ text: "✗ 指数过大（≤ 4096）。", warn: true }]);
+  });
+
+  it("pow：负指数与结果位数过大 → 各自提示", () => {
+    expect(solveBigint("2", "pow", "-1").notes).toEqual([{ text: "✗ 不支持负指数。", warn: true }]);
+    expect(solveBigint("12345678901234567890", "pow", "4096").notes).toEqual([
+      { text: "✗ 结果位数过大，已放弃显示。", warn: true },
+    ]);
+  });
+
+  it("pow 边界：结果恰好 20000 位可显示，20001 位放弃（含负数按本地含符号计数）", () => {
+    expect(solveBigint(`1${"0".repeat(19999)}`, "pow", "1").rows[2].value).toBe("20000 位");
+    expect(solveBigint(`1${"0".repeat(20000)}`, "pow", "1").notes).toEqual([
+      { text: "✗ 结果位数过大，已放弃显示。", warn: true },
+    ]);
+  });
+});
+
+// ---------- 位运算（对齐本地 toolBitops，app.js:710-740） ----------
+
+describe("ee-utils 位运算：parseBigIntRadix", () => {
+  it("按进制解析，去空白与下划线，前缀按进制剥除", () => {
+    expect(parseBigIntRadix("0xF0", 16)).toBe(BigInt(240));
+    expect(parseBigIntRadix("FF", 16)).toBe(BigInt(255));
+    expect(parseBigIntRadix("10_10", 16)).toBe(BigInt(4112));
+    // 本地版行为：base 16 只剥 0x，"0b11" 按十六进制逐位解析（0·16³+b·16²+1·16+1）
+    expect(parseBigIntRadix("0b11", 16)).toBe(BigInt(2833));
+    expect(parseBigIntRadix("12", 16)).toBe(BigInt(18));
+    expect(parseBigIntRadix("-1", 10)).toBe(BigInt(-1));
+    expect(parseBigIntRadix("1010", 2)).toBe(BigInt(10));
+    expect(parseBigIntRadix("377", 8)).toBe(BigInt(255));
+    expect(parseBigIntRadix("-0x1", 16)).toBe(BigInt(-1));
+  });
+
+  it("非法与空输入返回 null", () => {
+    expect(parseBigIntRadix("zz", 16)).toBeNull();
+    expect(parseBigIntRadix("0x", 16)).toBeNull();
+    expect(parseBigIntRadix("2", 2)).toBeNull();
+    expect(parseBigIntRadix("8", 8)).toBeNull();
+    expect(parseBigIntRadix("", 10)).toBeNull();
+  });
+});
+
+describe("ee-utils 位运算：solveBitops", () => {
+  const defaultInputs: BitopsInputs = { a: "0xF0", aBase: 16, b: "0x3C", bBase: 16, width: 8, shift: "2" };
+  const rowsText = (rows: ToolRow[]) => rows.map((row) => `${row.label} = ${row.value}`);
+
+  it("8 位默认向量：AND/OR/XOR/NOT/移位七行 + 掩码 note", () => {
+    const result = solveBitops(defaultInputs);
+    expect(rowsText(result.rows)).toEqual([
+      "A AND B = 0x30 · 48 · 0011 0000B",
+      "A OR B = 0xFC · -4 · 1111 1100B",
+      "A XOR B = 0xCC · -52 · 1100 1100B",
+      "NOT A = 0x0F · 15 · 0000 1111B",
+      "A << 2 = 0xC0 · -64 · 1100 0000B",
+      "A >> 2（算术） = 0xFC · -4 · 1111 1100B",
+      "A >>> 2（逻辑） = 0x3C · 60 · 0011 1100B",
+    ]);
+    expect(result.notes).toEqual([{ text: "输入已按 8 位掩码截断；十进制列为补码（有符号）解释。", warn: false }]);
+  });
+
+  it("16 位：NOT 全零、算术/逻辑移位差异", () => {
+    const result = solveBitops({ a: "0xFFFF", aBase: 16, b: "1", bBase: 10, width: 16, shift: "4" });
+    expect(rowsText(result.rows)).toEqual([
+      "A AND B = 0x0001 · 1 · 0000 0000 0000 0001B",
+      "A OR B = 0xFFFF · -1 · 1111 1111 1111 1111B",
+      "A XOR B = 0xFFFE · -2 · 1111 1111 1111 1110B",
+      "NOT A = 0x0000 · 0 · 0000 0000 0000 0000B",
+      "A << 4 = 0xFFF0 · -16 · 1111 1111 1111 0000B",
+      "A >> 4（算术） = 0xFFFF · -1 · 1111 1111 1111 1111B",
+      "A >>> 4（逻辑） = 0x0FFF · 4095 · 0000 1111 1111 1111B",
+    ]);
+  });
+
+  it("32 位：最高位为 1 时算术移位补 1、逻辑移位补 0", () => {
+    const result = solveBitops({ a: "0x80000000", aBase: 16, b: "1", bBase: 10, width: 32, shift: "1" });
+    expect(rowsText(result.rows)).toEqual([
+      "A AND B = 0x00000000 · 0 · 0000 0000 0000 0000 0000 0000 0000 0000B",
+      "A OR B = 0x80000001 · -2147483647 · 1000 0000 0000 0000 0000 0000 0000 0001B",
+      "A XOR B = 0x80000001 · -2147483647 · 1000 0000 0000 0000 0000 0000 0000 0001B",
+      "NOT A = 0x7FFFFFFF · 2147483647 · 0111 1111 1111 1111 1111 1111 1111 1111B",
+      "A << 1 = 0x00000000 · 0 · 0000 0000 0000 0000 0000 0000 0000 0000B",
+      "A >> 1（算术） = 0xC0000000 · -1073741824 · 1100 0000 0000 0000 0000 0000 0000 0000B",
+      "A >>> 1（逻辑） = 0x40000000 · 1073741824 · 0100 0000 0000 0000 0000 0000 0000 0000B",
+    ]);
+  });
+
+  it("64 位：0x8000000000000000 与补码十进制", () => {
+    const result = solveBitops({ a: "0x8000000000000000", aBase: 16, b: "1", bBase: 10, width: 64, shift: "1" });
+    expect(rowsText(result.rows)).toEqual([
+      "A AND B = 0x0000000000000000 · 0 · 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000B",
+      "A OR B = 0x8000000000000001 · -9223372036854775807 · 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0001B",
+      "A XOR B = 0x8000000000000001 · -9223372036854775807 · 1000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0001B",
+      "NOT A = 0x7FFFFFFFFFFFFFFF · 9223372036854775807 · 0111 1111 1111 1111 1111 1111 1111 1111 1111 1111 1111 1111 1111 1111 1111 1111B",
+      "A << 1 = 0x0000000000000000 · 0 · 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000B",
+      "A >> 1（算术） = 0xC000000000000000 · -4611686018427387904 · 1100 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000B",
+      "A >>> 1（逻辑） = 0x4000000000000000 · 4611686018427387904 · 0100 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000 0000B",
+    ]);
+  });
+
+  it("十进制负操作数：-1 按补码回绕为 0xFF", () => {
+    const result = solveBitops({ a: "-1", aBase: 10, b: "255", bBase: 10, width: 8, shift: "1" });
+    expect(rowsText(result.rows)).toEqual([
+      "A AND B = 0xFF · -1 · 1111 1111B",
+      "A OR B = 0xFF · -1 · 1111 1111B",
+      "A XOR B = 0x00 · 0 · 0000 0000B",
+      "NOT A = 0x00 · 0 · 0000 0000B",
+      "A << 1 = 0xFE · -2 · 1111 1110B",
+      "A >> 1（算术） = 0xFF · -1 · 1111 1111B",
+      "A >>> 1（逻辑） = 0x7F · 127 · 0111 1111B",
+    ]);
+  });
+
+  it("二进制与八进制操作数输入", () => {
+    const bin = solveBitops({ a: "1010", aBase: 2, b: "0011", bBase: 2, width: 8, shift: "0" });
+    expect(rowsText(bin.rows)).toEqual([
+      "A AND B = 0x02 · 2 · 0000 0010B",
+      "A OR B = 0x0B · 11 · 0000 1011B",
+      "A XOR B = 0x09 · 9 · 0000 1001B",
+      "NOT A = 0xF5 · -11 · 1111 0101B",
+      "A << 0 = 0x0A · 10 · 0000 1010B",
+      "A >> 0（算术） = 0x0A · 10 · 0000 1010B",
+      "A >>> 0（逻辑） = 0x0A · 10 · 0000 1010B",
+    ]);
+    const oct = solveBitops({ a: "377", aBase: 8, b: "1", bBase: 8, width: 8, shift: "1" });
+    expect(oct.rows[1].value).toBe("0xFF · -1 · 1111 1111B");
+  });
+
+  it("移位量 clamp 到 0–128：999 → 128，非数字 → 0", () => {
+    const clamped = solveBitops({ ...defaultInputs, shift: "999" });
+    expect(clamped.rows[4].label).toBe("A << 128");
+    expect(clamped.rows[4].value).toBe("0x00 · 0 · 0000 0000B");
+    expect(clamped.rows[5].value).toBe("0xFF · -1 · 1111 1111B");
+    const zero = solveBitops({ ...defaultInputs, shift: "abc" });
+    expect(zero.rows[4].label).toBe("A << 0");
+    expect(zero.rows[4].value).toBe("0xF0 · -16 · 1111 0000B");
+  });
+
+  it("输入超位宽 → 按 w 位掩码截断（0x1FF → 0xFF）", () => {
+    const result = solveBitops({ a: "0x1FF", aBase: 16, b: "1", bBase: 10, width: 8, shift: "0" });
+    expect(rowsText(result.rows)).toEqual([
+      "A AND B = 0x01 · 1 · 0000 0001B",
+      "A OR B = 0xFF · -1 · 1111 1111B",
+      "A XOR B = 0xFE · -2 · 1111 1110B",
+      "NOT A = 0x00 · 0 · 0000 0000B",
+      "A << 0 = 0xFF · -1 · 1111 1111B",
+      "A >> 0（算术） = 0xFF · -1 · 1111 1111B",
+      "A >>> 0（逻辑） = 0xFF · -1 · 1111 1111B",
+    ]);
+  });
+
+  it("操作数无法解析 → warn", () => {
+    const result = solveBitops({ ...defaultInputs, a: "zz" });
+    expect(result.rows).toEqual([]);
+    expect(result.notes).toEqual([{ text: "操作数无法解析。", warn: true }]);
+  });
+});
+
+// ---------- IEEE 754（对齐本地 toolFloat，app.js:745-795） ----------
+
+describe("ee-utils IEEE 754：formatFloatValue", () => {
+  it("NaN / ±Infinity / 有限值的字符串化", () => {
+    expect(formatFloatValue(Number.NaN)).toBe("NaN");
+    expect(formatFloatValue(Number.POSITIVE_INFINITY)).toBe("Infinity");
+    expect(formatFloatValue(Number.NEGATIVE_INFINITY)).toBe("-Infinity");
+    expect(formatFloatValue(-0.5)).toBe("-0.5");
+    expect(formatFloatValue(0)).toBe("0");
+  });
+});
+
+describe("ee-utils IEEE 754：solveFloat754", () => {
+  const pairs = (rows: ToolRow[]) => rows.map((row) => [row.label, row.value] as const);
+
+  it("3.14 → float32/float64 HEX、实际表示值、拆解与小端内存字节", () => {
+    const result = solveFloat754({ num: "3.14", hex32: "", hex64: "" });
+    expect(pairs(result.rows)).toEqual([
+      ["float32 HEX", "4048F5C3"],
+      ["float64 HEX", "40091EB851EB851F"],
+      ["float32 实际表示值", "3.140000104904175"],
+      ["float32 拆解", "规格化数 · 符号 + · 指数 128 · 尾数 0x48F5C3"],
+      ["float32 内存字节（小端）", "C3 F5 48 40"],
+    ]);
+    expect(result.notes).toEqual([]);
+  });
+
+  it("NaN / ±Infinity 特判", () => {
+    expect(pairs(solveFloat754({ num: "NaN", hex32: "", hex64: "" }).rows)).toEqual([
+      ["float32 HEX", "7FC00000"],
+      ["float64 HEX", "7FF8000000000000"],
+      ["float32 实际表示值", "NaN"],
+      ["float32 拆解", "NaN · 符号 + · 指数 255 · 尾数 0x400000"],
+      ["float32 内存字节（小端）", "00 00 C0 7F"],
+    ]);
+    expect(pairs(solveFloat754({ num: "Infinity", hex32: "", hex64: "" }).rows)).toEqual([
+      ["float32 HEX", "7F800000"],
+      ["float64 HEX", "7FF0000000000000"],
+      ["float32 实际表示值", "Infinity"],
+      ["float32 拆解", "无穷大 · 符号 + · 指数 255 · 尾数 0x000000"],
+      ["float32 内存字节（小端）", "00 00 80 7F"],
+    ]);
+    expect(pairs(solveFloat754({ num: "-Infinity", hex32: "", hex64: "" }).rows)).toEqual([
+      ["float32 HEX", "FF800000"],
+      ["float64 HEX", "FFF0000000000000"],
+      ["float32 实际表示值", "-Infinity"],
+      ["float32 拆解", "无穷大 · 符号 - · 指数 255 · 尾数 0x000000"],
+      ["float32 内存字节（小端）", "00 00 80 FF"],
+    ]);
+  });
+
+  it("-0 / 0 → 零分类并保留符号；1e-40 → float32 非规格化数", () => {
+    expect(pairs(solveFloat754({ num: "-0", hex32: "", hex64: "" }).rows)).toEqual([
+      ["float32 HEX", "80000000"],
+      ["float64 HEX", "8000000000000000"],
+      ["float32 实际表示值", "0"],
+      ["float32 拆解", "零 · 符号 - · 指数 0 · 尾数 0x000000"],
+      ["float32 内存字节（小端）", "00 00 00 80"],
+    ]);
+    expect(pairs(solveFloat754({ num: "0", hex32: "", hex64: "" }).rows)).toEqual([
+      ["float32 HEX", "00000000"],
+      ["float64 HEX", "0000000000000000"],
+      ["float32 实际表示值", "0"],
+      ["float32 拆解", "零 · 符号 + · 指数 0 · 尾数 0x000000"],
+      ["float32 内存字节（小端）", "00 00 00 00"],
+    ]);
+    expect(pairs(solveFloat754({ num: "1e-40", hex32: "", hex64: "" }).rows)).toEqual([
+      ["float32 HEX", "000116C2"],
+      ["float64 HEX", "37A16C262777579C"],
+      ["float32 实际表示值", "9.99994610111476e-41"],
+      ["float32 拆解", "非规格化数 · 符号 + · 指数 0 · 尾数 0x0116C2"],
+      ["float32 内存字节（小端）", "C2 16 01 00"],
+    ]);
+  });
+
+  it("-0.5 → 规格化负数", () => {
+    expect(pairs(solveFloat754({ num: "-0.5", hex32: "", hex64: "" }).rows)).toEqual([
+      ["float32 HEX", "BF000000"],
+      ["float64 HEX", "BFE0000000000000"],
+      ["float32 实际表示值", "-0.5"],
+      ["float32 拆解", "规格化数 · 符号 - · 指数 126 · 尾数 0x000000"],
+      ["float32 内存字节（小端）", "00 00 00 BF"],
+    ]);
+  });
+
+  it("HEX 反向注入：0x 前缀与裸十六进制均可（本地版裸值误判无效，移植修复）", () => {
+    expect(pairs(solveFloat754({ num: "", hex32: "0x4048F5C3", hex64: "" }).rows)).toEqual([
+      ["HEX → float32 值", "3.140000104904175"],
+    ]);
+    expect(pairs(solveFloat754({ num: "", hex32: "4048F5C3", hex64: "" }).rows)).toEqual([
+      ["HEX → float32 值", "3.140000104904175"],
+    ]);
+    expect(pairs(solveFloat754({ num: "", hex32: "C0000000", hex64: "" }).rows)).toEqual([
+      ["HEX → float32 值", "-2"],
+    ]);
+    expect(pairs(solveFloat754({ num: "", hex32: "", hex64: "0x40091EB851EB851F" }).rows)).toEqual([
+      ["HEX → float64 值", "3.14"],
+    ]);
+    expect(pairs(solveFloat754({ num: "", hex32: "", hex64: "40091EB851EB851F" }).rows)).toEqual([
+      ["HEX → float64 值", "3.14"],
+    ]);
+  });
+
+  it("HEX 非法格式 → 各自 warn（超长、非十六进制、空 0x）", () => {
+    expect(solveFloat754({ num: "", hex32: "123456789", hex64: "" }).notes).toEqual([
+      { text: "float32 HEX 格式无效（应为 ≤8 位十六进制）。", warn: true },
+    ]);
+    expect(solveFloat754({ num: "", hex32: "XYZ", hex64: "" }).notes).toEqual([
+      { text: "float32 HEX 格式无效（应为 ≤8 位十六进制）。", warn: true },
+    ]);
+    expect(solveFloat754({ num: "", hex32: "0x", hex64: "" }).notes).toEqual([
+      { text: "float32 HEX 格式无效（应为 ≤8 位十六进制）。", warn: true },
+    ]);
+    expect(solveFloat754({ num: "", hex32: "", hex64: "123456789ABCDEF01" }).notes).toEqual([
+      { text: "float64 HEX 格式无效（应为 ≤16 位十六进制）。", warn: true },
+    ]);
+    expect(solveFloat754({ num: "", hex32: "", hex64: "GHOST" }).notes).toEqual([
+      { text: "float64 HEX 格式无效（应为 ≤16 位十六进制）。", warn: true },
+    ]);
+  });
+
+  it("num 与 HEX 同填 → 两组结果按序输出", () => {
+    const result = solveFloat754({ num: "3.14", hex32: "0x4048F5C3", hex64: "" });
+    expect(pairs(result.rows)).toEqual([
+      ["float32 HEX", "4048F5C3"],
+      ["float64 HEX", "40091EB851EB851F"],
+      ["float32 实际表示值", "3.140000104904175"],
+      ["float32 拆解", "规格化数 · 符号 + · 指数 128 · 尾数 0x48F5C3"],
+      ["float32 内存字节（小端）", "C3 F5 48 40"],
+      ["HEX → float32 值", "3.140000104904175"],
+    ]);
+  });
+
+  it("全空 → 提示任填一侧；非法数值 → 无法解析", () => {
+    expect(solveFloat754({ num: "", hex32: "", hex64: "" }).rows).toEqual([]);
+    expect(solveFloat754({ num: "", hex32: "", hex64: "" }).notes).toEqual([
+      { text: "请输入十进制数值或 HEX（任一侧即可）。", warn: false },
+    ]);
+    expect(solveFloat754({ num: "abc", hex32: "", hex64: "" }).notes).toEqual([
+      { text: "无法解析数值。", warn: true },
+    ]);
+    // "nan" 大小写不敏感地按 NaN 接受
+    expect(solveFloat754({ num: "nan", hex32: "", hex64: "" }).rows[2].value).toBe("NaN");
   });
 });
