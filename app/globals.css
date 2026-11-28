@@ -80,6 +80,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-
 .tools-panel, .recommend-panel, .new-section { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: var(--shadow); }
 .tools-panel, .recommend-panel { min-width: 0; padding: 20px 21px 15px; }
 .panel-header { min-height: 24px; }
+.panel-header-meta { display: flex; align-items: center; gap: 10px; }
+.popularity-hint { display: inline-flex; align-items: center; gap: 4px; padding: 4px 10px; color: var(--text-soft); background: var(--surface-soft); border-radius: 18px; font-size: 12px; }
 .result-count { color: var(--text-muted); font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-size: 12px; }
 .category-tabs { display: flex; gap: 4px; overflow-x: auto; margin: 13px 0 9px; padding-bottom: 1px; scrollbar-width: none; }
 .category-tabs::-webkit-scrollbar { display: none; }

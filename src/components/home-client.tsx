@@ -9,6 +9,7 @@ import {
   Check,
   Clock,
   ClockCounterClockwise,
+  Fire,
   MagnifyingGlass,
   Moon,
   Plus,
@@ -155,6 +156,8 @@ export function HomeClient({ popularity = null }: { popularity?: PopularityIndex
   const rotatedRecommendations = recommendationTools.map((_, index) => recommendationTools[(index + recommendationOffset) % recommendationTools.length]);
   const visibleTools = showAll || query || activeCategory !== "all" || viewMode !== "all" ? filteredTools : filteredTools.slice(0, 8);
   const activeLabel = viewMode === "favorites" ? "我的收藏" : viewMode === "recent" ? "最近使用" : activeCategory === "all" ? "全部工具" : categories.find((category) => category.id === activeCategory)?.label;
+  // 热门工具标注（见 CONTEXT.md）：仅在有热度数据时显示，否则排序已退化为目录序。
+  const showPopularityHint = Boolean(popularity && Object.keys(popularity).length) && viewMode === "all" && activeCategory === "all" && !query;
 
   const showToast = (message: string) => setToast(message);
   const openTool = (tool: ToolDefinition) => {
@@ -224,7 +227,7 @@ export function HomeClient({ popularity = null }: { popularity?: PopularityIndex
 
           <div className="content-grid">
             <section aria-labelledby="tools-heading" className="tools-panel">
-              <div className="panel-header"><h2 id="tools-heading">{activeLabel}</h2><span className="result-count">{filteredTools.length} 个工具</span></div>
+              <div className="panel-header"><h2 id="tools-heading">{activeLabel}</h2><div className="panel-header-meta">{showPopularityHint && <span className="popularity-hint"><Fire size={12} weight="fill" /> 热门 · 按最近 30 天使用量排序</span>}<span className="result-count">{filteredTools.length} 个工具</span></div></div>
               <div aria-label="工具分类筛选" className="category-tabs" role="tablist">
                 {categoryItems.map((item) => <button aria-selected={viewMode === "all" && activeCategory === item.id} className={`category-tab ${viewMode === "all" && activeCategory === item.id ? "is-active" : ""}`} key={item.id} onClick={() => selectCategory(item.id)} role="tab" type="button">{item.label}</button>)}
               </div>
