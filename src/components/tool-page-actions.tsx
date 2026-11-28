@@ -2,8 +2,7 @@
 
 import { Star } from "@phosphor-icons/react";
 import { useEffect, useRef, useState } from "react";
-
-const favoritesStorageKey = "toolbox:favorites:v2";
+import { favoritesChangedEvent, favoritesStorageKey, parseIdList, recentStorageKey } from "@/lib/favorites";
 
 // 工具页头部动作（issue #34 决策 3/5）：主题切换收拢到共享顶栏，此处只
 // 保留收藏；使用事件上报（docs/adr/0002）随挂载发生，必须保留。
@@ -15,10 +14,10 @@ export function ToolPageActions({ toolId, toolTitle }: { toolId: string; toolTit
     const timer = window.setTimeout(() => {
       try {
         const stored = JSON.parse(localStorage.getItem(favoritesStorageKey) ?? "[]");
-        setFavorite(Array.isArray(stored) && stored.includes(toolId));
-        const recent = JSON.parse(localStorage.getItem("toolbox:recent") ?? "[]");
-        const recentIds = Array.isArray(recent) ? recent.filter((id): id is string => typeof id === "string") : [];
-        localStorage.setItem("toolbox:recent", JSON.stringify([toolId, ...recentIds.filter((id) => id !== toolId)].slice(0, 8)));
+        setFavorite(parseIdList(stored).includes(toolId));
+        const recent = JSON.parse(localStorage.getItem(recentStorageKey) ?? "[]");
+        const recentIds = parseIdList(recent);
+        localStorage.setItem(recentStorageKey, JSON.stringify([toolId, ...recentIds.filter((id) => id !== toolId)].slice(0, 8)));
       } catch {
         setFavorite(false);
       }
@@ -46,19 +45,19 @@ export function ToolPageActions({ toolId, toolTitle }: { toolId: string; toolTit
     }
   }, [toolId]);
 
+  // 写入成功才更新状态，并向侧边栏广播收藏变更事件（即时刷新计数）。
   const toggleFavorite = () => {
-    setFavorite((current) => {
-      let next = !current;
-      try {
-        const stored = JSON.parse(localStorage.getItem(favoritesStorageKey) ?? "[]");
-        const ids = Array.isArray(stored) ? stored.filter((id): id is string => typeof id === "string") : [];
-        const nextIds = next ? Array.from(new Set([...ids, toolId])) : ids.filter((id) => id !== toolId);
-        localStorage.setItem(favoritesStorageKey, JSON.stringify(nextIds));
-      } catch {
-        next = current;
-      }
-      return next;
-    });
+    let next = !favorite;
+    try {
+      const stored = JSON.parse(localStorage.getItem(favoritesStorageKey) ?? "[]");
+      const ids = parseIdList(stored);
+      const nextIds = next ? Array.from(new Set([...ids, toolId])) : ids.filter((id) => id !== toolId);
+      localStorage.setItem(favoritesStorageKey, JSON.stringify(nextIds));
+      window.dispatchEvent(new CustomEvent(favoritesChangedEvent));
+    } catch {
+      next = favorite;
+    }
+    setFavorite(next);
   };
 
   return <div className="tool-header-actions"><button aria-label={favorite ? `取消收藏 ${toolTitle}` : `收藏 ${toolTitle}`} aria-pressed={favorite} className={`tool-action-button ${favorite ? "is-active" : ""}`} onClick={toggleFavorite} type="button"><Star size={18} weight={favorite ? "fill" : "regular"} /> 收藏</button></div>;

@@ -12,7 +12,14 @@ export interface SidebarCategoryItem {
   readonly count: number;
 }
 
-export const sidebarCategories: readonly SidebarCategoryItem[] = categories.map((category) => ({
+// layout → AppShell → SidebarNav 结伴传递的两份数据捆为一个类型，
+// 消掉调用点的双 props。
+export interface ShellData {
+  readonly sidebarCategories: readonly SidebarCategoryItem[];
+  readonly toolCategoryBySlug: Readonly<Record<string, string>>;
+}
+
+const sidebarCategories: readonly SidebarCategoryItem[] = categories.map((category) => ({
   id: category.id,
   icon: category.icon,
   label: category.label,
@@ -20,6 +27,8 @@ export const sidebarCategories: readonly SidebarCategoryItem[] = categories.map(
 }));
 
 // 工具页按所属分类高亮侧边栏（issue #34 决策 4）。
-export const toolCategoryBySlug: Readonly<Record<string, string>> = Object.fromEntries(
+const toolCategoryBySlug: Readonly<Record<string, string>> = Object.fromEntries(
   toolRegistry.all().map((tool) => [tool.slug, tool.category]),
 );
+
+export const shellData: ShellData = { sidebarCategories, toolCategoryBySlug };

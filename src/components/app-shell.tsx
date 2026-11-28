@@ -3,22 +3,21 @@
 import { List, Moon, Sun, Toolbox } from "@phosphor-icons/react";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useState } from "react";
-import type { SidebarCategoryItem } from "@/lib/shell-data";
+import type { ShellData } from "@/lib/shell-data";
 import { SidebarNav } from "./sidebar-nav";
 import { useTheme } from "./theme-provider";
 import { TopbarSearch, TopbarSearchFallback } from "./topbar-search";
 
 interface AppShellProps {
   children: React.ReactNode;
-  sidebarCategories: readonly SidebarCategoryItem[];
-  toolCategoryBySlug: Readonly<Record<string, string>>;
+  shell: ShellData;
 }
 
 // 全站共享外壳（issue #34 决策 2/3/6）：顶栏三件套（品牌 + 全站搜索框 +
 // 主题按钮）+ 持久侧边栏 + 内容区。children 由服务端 layout 传入，页面
 // 内容保持服务端渲染（ADR-0001）；客户端状态只限主题按钮、收藏计数、
 // 抽屉开关与搜索框。
-export function AppShell({ children, sidebarCategories, toolCategoryBySlug }: AppShellProps) {
+export function AppShell({ children, shell }: AppShellProps) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const { darkMode, toggleTheme } = useTheme();
   const closeDrawer = useCallback(() => setDrawerOpen(false), []);
@@ -50,7 +49,7 @@ export function AppShell({ children, sidebarCategories, toolCategoryBySlug }: Ap
       </header>
       <div className="workspace">
         {drawerOpen && <div aria-hidden="true" className="sidebar-backdrop" onClick={closeDrawer} />}
-        <SidebarNav categories={sidebarCategories} onClose={closeDrawer} open={drawerOpen} toolCategoryBySlug={toolCategoryBySlug} />
+        <SidebarNav onClose={closeDrawer} open={drawerOpen} shell={shell} />
         <main className="main-content">{children}</main>
       </div>
     </div>

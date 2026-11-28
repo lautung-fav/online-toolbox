@@ -14,6 +14,7 @@ import {
   Star,
 } from "@phosphor-icons/react";
 import type { ToolDefinition } from "@/data/types";
+import { favoritesChangedEvent, favoritesStorageKey, parseIdList, recentStorageKey } from "@/lib/favorites";
 import type { HomeView } from "@/lib/home-view";
 import { sortToolsByPopularity } from "@/lib/popular-tools";
 import type { PopularityIndex } from "@/lib/popular-tools";
@@ -24,7 +25,6 @@ import { ToolIcon } from "./icon";
 
 const defaultFavoriteIds: string[] = [];
 const defaultRecentIds = ["image-compress", "json", "pdf-merge", "timestamp"];
-const favoritesStorageKey = "toolbox:favorites:v2";
 
 function IconBox({ icon, color, size = 22 }: Pick<ToolDefinition, "icon" | "color"> & { size?: number }) {
   return <span className="icon-box" style={{ "--icon-color": color } as React.CSSProperties}><ToolIcon color={color} icon={icon} size={size} /></span>;
@@ -81,9 +81,9 @@ export function HomeClient({ popularity = null }: { popularity?: PopularityIndex
     const timer = window.setTimeout(() => {
       try {
         const storedFavorites = JSON.parse(localStorage.getItem(favoritesStorageKey) ?? "null");
-        const storedRecent = JSON.parse(localStorage.getItem("toolbox:recent") ?? "null");
-        if (Array.isArray(storedFavorites)) setFavoriteIds(storedFavorites.filter((id): id is string => typeof id === "string"));
-        if (Array.isArray(storedRecent)) setRecentIds(storedRecent.filter((id): id is string => typeof id === "string"));
+        const storedRecent = JSON.parse(localStorage.getItem(recentStorageKey) ?? "null");
+        setFavoriteIds(parseIdList(storedFavorites));
+        setRecentIds(parseIdList(storedRecent));
       } catch {
         // A blocked or malformed localStorage should not prevent using the tools.
       }
@@ -101,7 +101,9 @@ export function HomeClient({ popularity = null }: { popularity?: PopularityIndex
   useEffect(() => {
     if (!hydrated) return;
     localStorage.setItem(favoritesStorageKey, JSON.stringify(favoriteIds));
-    localStorage.setItem("toolbox:recent", JSON.stringify(recentIds));
+    localStorage.setItem(recentStorageKey, JSON.stringify(recentIds));
+    // 收藏写入后广播变更事件，侧边栏计数即时刷新（事件本身无负载，读侧重读 localStorage）。
+    window.dispatchEvent(new CustomEvent(favoritesChangedEvent));
   }, [favoriteIds, hydrated, recentIds]);
 
   const toolItems = toolRegistry.all();
