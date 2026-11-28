@@ -52,4 +52,8 @@ npm test -- --run
 npm run build
 ```
 
+## 部署
+
+应用通过 [OpenNext for Cloudflare](https://opennext.js.org/cloudflare) 部署到 Cloudflare Workers（`npm run deploy`，要求 Next >= 16.4.5；首页热门排行的 1 小时 ISR 刷新依赖 KV 增量缓存 + Durable Object 队列）。热门统计 worker 的部署见 [`worker/README.md`](./worker/README.md)。`NEXT_PUBLIC_SITE_URL` 与 `NEXT_PUBLIC_STATS_URL` 在构建期内联，改动后需重新构建部署。详见 [`docs/adr/0003-cloudflare-workers-migration.md`](./docs/adr/0003-cloudflare-workers-migration.md)。
+
 工程规范和隐私边界见 [`AGENTS.md`](./AGENTS.md)，产品术语见 [`CONTEXT.md`](./CONTEXT.md)。

@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "online-toolbox",
+  "main": ".open-next/worker.js",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
+  "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "online-toolbox" }],
+  // 时间基 ISR（首页热门排行 revalidate: 3600）需要增量缓存 + DO 队列（见 docs/adr/0003）。
+  // 账号未启用 R2，改用 KV 增量缓存：1 小时一次的刷新频率对 KV 最终一致性不敏感。
+  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "bf78b601735243b79d09053e80b04191" }],
+  "durable_objects": {
+    "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
+  "observability": { "enabled": true }
+}
