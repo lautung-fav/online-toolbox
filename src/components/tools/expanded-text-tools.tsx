@@ -29,6 +29,7 @@ import {
   generateMockData,
   generateUuidV4,
   hashText,
+  hmacHex,
   md5Hex,
   jsonHighlightTokens,
   jsonToSchema,
@@ -331,17 +332,24 @@ function HashDigestRow({ algorithm, value }: { algorithm: string; value: string 
 function HashTool() {
   const [input, setInput] = useState("工具箱 · browser-local");
   const [algorithm, setAlgorithm] = useState<HashAlgorithm>("SHA-256");
-  const [shaResult, setShaResult] = useState("");
+  const [hmacKey, setHmacKey] = useState("");
+  const [shaResult, setShaResult] = useState<{ label: string; value: string } | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const md5Result = useMemo(() => md5Hex(input), [input]);
   const inputBytes = useMemo(() => new TextEncoder().encode(input).length, [input]);
+  // ticket #23：HMAC 密钥非空时 SHA 行输出 HMAC（WebCrypto subtle.sign），MD5 行保持普通 MD5（WebCrypto 无 HMAC-MD5）。
   const run = async () => {
     setPending(true);
-    try { setShaResult(await hashText(input, algorithm)); setError(""); } catch (cause) { setShaResult(""); setError(errorMessage(cause, "Hash 计算失败。")); } finally { setPending(false); }
+    try {
+      const label = hmacKey ? `HMAC-${algorithm}` : algorithm;
+      const value = hmacKey ? await hmacHex(algorithm, hmacKey, input) : await hashText(input, algorithm);
+      setShaResult({ label, value });
+      setError("");
+    } catch (cause) { setShaResult(null); setError(errorMessage(cause, "Hash 计算失败。")); } finally { setPending(false); }
   };
-  const combined = `${md5Result}${shaResult ? `\n${shaResult}` : ""}`;
-  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-hash-algorithm">算法</ToolLabel><select className="tool-select" id="expanded-hash-algorithm" onChange={(event) => setAlgorithm(event.target.value as HashAlgorithm)} value={algorithm}><option>SHA-256</option><option>SHA-1</option><option>SHA-384</option><option>SHA-512</option></select><ToolLabel htmlFor="expanded-hash-input">输入文本</ToolLabel><textarea className="tool-textarea" id="expanded-hash-input" onChange={(event) => setInput(event.target.value)} value={input} /><div className="tool-actions"><button className="primary-button" disabled={pending} onClick={() => void run()} type="button">{pending ? "计算中…" : "计算 Hash"}</button></div>{error && <ToolError>{error}</ToolError>}<p>MD5 由内置纯 JS 实现即时计算；SHA 家族使用浏览器 Web Crypto，浏览器没有 subtle crypto 时仅显示 MD5。</p></div><div className="tool-panel"><div className="stats-grid"><div className="stat-box"><strong>{inputBytes}</strong><span>输入字节数（UTF-8）</span></div></div><ToolLabel>摘要结果（十六进制）</ToolLabel><div className="match-list"><HashDigestRow algorithm="MD5" value={md5Result} />{shaResult ? <HashDigestRow algorithm={algorithm} value={shaResult} /> : <ResultBox placeholder={`点击“计算 Hash”计算 ${algorithm}，MD5 已实时显示。`} value="" />}</div><p>MD5 仅适合做校验/指纹，不应作为安全摘要。</p><ResultActions filename="hash.txt" value={combined} /></div></div>;
+  const combined = `${md5Result}${shaResult ? `\n${shaResult.value}` : ""}`;
+  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-hash-algorithm">算法</ToolLabel><select className="tool-select" id="expanded-hash-algorithm" onChange={(event) => setAlgorithm(event.target.value as HashAlgorithm)} value={algorithm}><option>SHA-256</option><option>SHA-1</option><option>SHA-384</option><option>SHA-512</option></select><ToolLabel htmlFor="expanded-hash-hmac-key">HMAC 密钥（可选）</ToolLabel><input className="tool-input" id="expanded-hash-hmac-key" onChange={(event) => setHmacKey(event.target.value)} value={hmacKey} /><ToolLabel htmlFor="expanded-hash-input">输入文本</ToolLabel><textarea className="tool-textarea" id="expanded-hash-input" onChange={(event) => setInput(event.target.value)} value={input} /><div className="tool-actions"><button className="primary-button" disabled={pending} onClick={() => void run()} type="button">{pending ? "计算中…" : "计算 Hash"}</button></div>{error && <ToolError>{error}</ToolError>}<p>MD5 由内置纯 JS 实现即时计算；SHA 家族使用浏览器 Web Crypto，浏览器没有 subtle crypto 时仅显示 MD5。填写 HMAC 密钥后，SHA 行改输出 HMAC（key 与消息均按 UTF-8 编码）；MD5 行不受密钥影响——WebCrypto 不支持 HMAC-MD5。</p></div><div className="tool-panel"><div className="stats-grid"><div className="stat-box"><strong>{inputBytes}</strong><span>输入字节数（UTF-8）</span></div></div><ToolLabel>摘要结果（十六进制）</ToolLabel><div className="match-list"><HashDigestRow algorithm="MD5" value={md5Result} />{shaResult ? <HashDigestRow algorithm={shaResult.label} value={shaResult.value} /> : <ResultBox placeholder={`点击“计算 Hash”计算 ${hmacKey ? `HMAC-${algorithm}` : algorithm}，MD5 已实时显示。`} value="" />}</div><p>MD5 仅适合做校验/指纹，不应作为安全摘要。</p><ResultActions filename="hash.txt" value={combined} /></div></div>;
 }
 
 function UuidGeneratorTool() {
