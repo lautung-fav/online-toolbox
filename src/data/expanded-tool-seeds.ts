@@ -1896,4 +1896,28 @@ export const expandedToolSeeds = [
     iconEmoji: "🌀",
     keywords: ["reactance","resonance","impedance","容抗","感抗","谐振","阻抗","品质因数","LC 谐振"],
   },
+  {
+    slug: "timer-555",
+    title: "555 定时器",
+    description: "无稳态频率/周期/占空比/高低电平时间·单稳态脉宽 1.1RC 与等效频率·占空比 ≤50% 二极管旁路提示",
+    categoryId: "ee",
+    iconEmoji: "⏲️",
+    keywords: ["555","555 timer","timer","astable","mono","multivibrator","定时器","无稳态","单稳态","方波","振荡","占空比","频率"],
+  },
+  {
+    slug: "pcb-trace-width",
+    title: "PCB 走线宽度",
+    description: "IPC-2221 按电流/温升/铜厚算最小走线宽度·外层内层 k 值·0.5–3 oz 铜厚·截面积与铜阻/压降/功耗·6 mil 工艺下限提示",
+    categoryId: "ee",
+    iconEmoji: "🧭",
+    keywords: ["pcb","trace","trace width","ipc-2221","走线","线宽","走线宽度","铜厚","温升","载流","PCB 设计"],
+  },
+  {
+    slug: "awg-wire-gauge",
+    title: "AWG 线规",
+    description: "AWG −3~40 ↔ 公制换算·线径 mm/in·截面积·20°C 铜阻与铜重·00/000/0000 名称对照·载流量经验提示",
+    categoryId: "ee",
+    iconEmoji: "🪢",
+    keywords: ["awg","wire gauge","wire","线规","线径","截面积","铜阻","铜重","电线","导线","载流量"],
+  },
 ] as const satisfies readonly ExpandedToolSeed[];
