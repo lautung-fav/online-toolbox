@@ -4,9 +4,10 @@
 
 // ---------- SI 工程记数 ----------
 
-// 词头乘数表：k 与 K 同为 1e3、u/U/n/N/p/P 大小写并存；
+// 词头乘数表（唯一数据源，unit 工具的 select 选项按需取其子集）：
+// k 与 K 同为 1e3、u/U/n/N/p/P 大小写并存；
 // R/r（小数点简写）与 F/H/V/A/W/S（末尾单位）乘数为 1。
-const PFX_MULT: Record<string, number> = {
+export const SI_PREFIX_MULTIPLIERS: Record<string, number> = {
   T: 1e12,
   G: 1e9,
   M: 1e6,
@@ -30,8 +31,8 @@ const PFX_MULT: Record<string, number> = {
   S: 1,
 };
 
-// formatSI 词头阶梯：10^-12 … 10^12，T 封顶不升。
-const SI_PREFIXES: readonly { p: string; e: number }[] = [
+// formatSI 词头阶梯：10^-12 … 10^12，T 封顶不升（也是词头换算 select 选项的唯一数据源）。
+export const SI_PREFIXES: readonly { p: string; e: number }[] = [
   { p: "T", e: 12 },
   { p: "G", e: 9 },
   { p: "M", e: 6 },
@@ -63,7 +64,7 @@ export function parseSI(raw: string | null | undefined): number {
   if (decimal) text = `${decimal[1]}.${decimal[2]}`;
   const match = text.match(/^([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)([TGMkKmuUnnpPRAWFVHS]?)(\d?)$/u);
   if (!match) return Number.NaN;
-  const multiplier = Object.prototype.hasOwnProperty.call(PFX_MULT, match[2]) ? PFX_MULT[match[2]] : Number.NaN;
+  const multiplier = Object.prototype.hasOwnProperty.call(SI_PREFIX_MULTIPLIERS, match[2]) ? SI_PREFIX_MULTIPLIERS[match[2]] : Number.NaN;
   if (!Number.isFinite(multiplier)) return Number.NaN;
   let value = Number.parseFloat(match[1]) * multiplier;
   // 中点写法：4k7 → 4*1e3 + 7*1e3/10

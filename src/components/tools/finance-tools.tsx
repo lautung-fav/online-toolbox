@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 // ticket #19：SI 词头换算复用电子工程共享库（parseSI/formatSI 为纯函数；跨组组件层 import，经确认无架构冲突）。
-import { formatSI, formatSignificant, parseSI } from "@/lib/ee-utils";
+import { SI_PREFIXES, SI_PREFIX_MULTIPLIERS, formatSI, formatSignificant, parseSI } from "@/lib/ee-utils";
 import { CopyButton, ToolLabel } from "./shared";
 
 export function FinanceTools({ toolId }: { toolId: string }) {
@@ -49,23 +49,19 @@ function ExpressionCalculator() {
 
 const lengthUnits = { mm: 1, cm: 10, m: 1000, km: 1_000_000, inch: 25.4, ft: 304.8 } as const;
 
-// ticket #19：SI 词头换算（对齐本地版 units.html）——词头乘数与本地 PFX_MULT 的常用子集一致。
-const SI_PREFIXES = [
-  { value: "T", label: "T（10¹²）", display: "T" },
-  { value: "G", label: "G（10⁹）", display: "G" },
-  { value: "M", label: "M（10⁶）", display: "M" },
-  { value: "k", label: "k（10³）", display: "k" },
-  { value: "", label: "无（10⁰）", display: "" },
-  { value: "m", label: "m（10⁻³）", display: "m" },
-  { value: "u", label: "µ（10⁻⁶）", display: "µ" },
-  { value: "n", label: "n（10⁻⁹）", display: "n" },
-  { value: "p", label: "p（10⁻¹²）", display: "p" },
-] as const;
-
-const SI_PREFIX_MULTIPLIER: Readonly<Record<string, number>> = { T: 1e12, G: 1e9, M: 1e6, k: 1e3, "": 1, m: 1e-3, u: 1e-6, n: 1e-9, p: 1e-12 };
+// ticket #19：SI 词头换算（对齐本地版 units.html）——
+// 词头阶梯与乘数统一取自 ee-utils 的 SI_PREFIXES / SI_PREFIX_MULTIPLIERS，此处只派生 select 选项文案。
+// 历史差异说明：旧本地乘数表是 ee-utils 全表的子集（无 K/U/N/P 大小写别名与 R/r 小数点简写）；
+// 换算器的查表键只来自下方 select 的 9 个选项，故共用全表后行为不变。
+const SUPERSCRIPT: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "-": "⁻" };
+const SI_PREFIX_OPTIONS = SI_PREFIXES.map(({ p, e }) => ({
+  value: p === "µ" ? "u" : p,
+  label: `${p || "无"}（10${String(e).split("").map((char) => SUPERSCRIPT[char] ?? char).join("")}）`,
+  display: p,
+}));
 
 function SiPrefixSelect({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
-  return <div><ToolLabel htmlFor={id}>{label}</ToolLabel><select className="tool-select" id={id} onChange={(event) => onChange(event.target.value)} value={value}>{SI_PREFIXES.map((prefix) => <option key={prefix.value || "none"} value={prefix.value}>{prefix.label}</option>)}</select></div>;
+  return <div><ToolLabel htmlFor={id}>{label}</ToolLabel><select className="tool-select" id={id} onChange={(event) => onChange(event.target.value)} value={value}>{SI_PREFIX_OPTIONS.map((prefix) => <option key={prefix.value || "none"} value={prefix.value}>{prefix.label}</option>)}</select></div>;
 }
 
 function SiPrefixConverter({ modeSelect }: { modeSelect: React.ReactNode }) {
@@ -82,11 +78,11 @@ function SiPrefixConverter({ modeSelect }: { modeSelect: React.ReactNode }) {
     const plainNumber = Number(raw);
     const hasOwnPrefix = Number.isFinite(base) && !(Number.isFinite(plainNumber) && plainNumber === base);
     if (!Number.isFinite(base)) return { entries, notes, error: "数值无法解析（支持 4k7 / 100n / 10mV / 1e-6 等工程写法）。" };
-    const fromMultiplier = SI_PREFIX_MULTIPLIER[siFrom] ?? 1;
+    const fromMultiplier = SI_PREFIX_MULTIPLIERS[siFrom] ?? 1;
     const value = hasOwnPrefix ? base : plainNumber * fromMultiplier;
     if (hasOwnPrefix) notes.push("检测到输入自带词头，已按其解析（忽略「输入词头」选择）。");
-    const toPrefix = SI_PREFIXES.find((prefix) => prefix.value === siTo);
-    const toMultiplier = SI_PREFIX_MULTIPLIER[siTo] ?? 1;
+    const toPrefix = SI_PREFIX_OPTIONS.find((prefix) => prefix.value === siTo);
+    const toMultiplier = SI_PREFIX_MULTIPLIERS[siTo] ?? 1;
     const unitText = siUnit.trim();
     const target = value / toMultiplier;
     entries.push(`换算结果：${formatSignificant(target, 6)} ${toPrefix?.display ?? ""}${unitText}`.trimEnd());
