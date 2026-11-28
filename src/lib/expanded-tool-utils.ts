@@ -643,6 +643,14 @@ export interface RegexMatch {
   index: number;
   captures: string[];
   namedCaptures: Record<string, string | undefined>;
+  // ticket #21b：各捕获组在输入中的偏移（组序号 1-based），未参与匹配的组不出现。
+  groupRanges: RegexCaptureRange[];
+}
+
+export interface RegexCaptureRange {
+  index: number;
+  start: number;
+  end: number;
 }
 
 export interface RegexTestResult {
@@ -658,9 +666,26 @@ function globalRegexFlags(flags: string): string {
   return flags.includes("g") ? flags : `${flags}g`;
 }
 
+// ticket #21b：d flag 让 exec 返回各捕获组的输入偏移（indices）。
+type ExecArrayWithIndices = RegExpExecArray & { indices?: ReadonlyArray<readonly [number, number] | undefined> };
+
+const SUPPORTS_D_FLAG = (() => {
+  try {
+    new RegExp("", "d");
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+function compileRegex(pattern: string, flags: string, withIndices: boolean): RegExp {
+  const effective = withIndices && SUPPORTS_D_FLAG && !flags.includes("d") ? `${flags}d` : flags;
+  return new RegExp(pattern, effective);
+}
+
 export function testRegex(pattern: string, flags: string, input: string): RegexTestResult {
   const normalizedFlags = globalRegexFlags(flags);
-  const regex = new RegExp(pattern, normalizedFlags);
+  const regex = compileRegex(pattern, normalizedFlags, true);
   const matches: RegexMatch[] = [];
   let capped = false;
   let match: RegExpExecArray | null;
@@ -669,30 +694,67 @@ export function testRegex(pattern: string, flags: string, input: string): RegexT
       capped = true;
       break;
     }
-    matches.push({ value: match[0], index: match.index, captures: match.slice(1), namedCaptures: match.groups ? { ...match.groups } : {} });
+    const groupRanges: RegexCaptureRange[] = [];
+    const indices = (match as ExecArrayWithIndices).indices;
+    if (indices) for (let group = 1; group < indices.length; group += 1) {
+      const range = indices[group];
+      if (range) groupRanges.push({ index: group, start: range[0], end: range[1] });
+    }
+    matches.push({ value: match[0], index: match.index, captures: match.slice(1), namedCaptures: match.groups ? { ...match.groups } : {}, groupRanges });
     if (match[0] === "") regex.lastIndex += 1;
   }
   return { flags: normalizedFlags, matches, capped };
 }
 
-// ticket #19：正则匹配文本高亮分段（本地版 span.match-hl 的对齐实现）。
-export interface RegexHighlightSegment {
+// ticket #21b：高亮树（替换 #19 的平面分段 regexHighlightSegments，无其他使用者）。
+// 捕获组是匹配的子串且可嵌套，不能用平面 token 列表硬套；
+// 拆分无损（节点 text 拼接恒等于原串），渲染层递归渲染 span/mark，避免 HTML 字符串拼接注入。
+export type RegexHighlightKind = "plain" | "match" | "group";
+
+export interface RegexHighlightNode {
   text: string;
-  matched: boolean;
+  kind: RegexHighlightKind;
+  // kind === "group" 时的捕获组序号（1-based）。
+  groupIndex?: number;
+  // 被内层组覆盖的子节点；无内层组时省略。
+  children?: RegexHighlightNode[];
 }
 
-export function regexHighlightSegments(input: string, matches: readonly { value: string; index: number }[]): RegexHighlightSegment[] {
-  const segments: RegexHighlightSegment[] = [];
+// 分层构建：取当前层不被任何组严格包含的「顶层组」（组间只会嵌套或不相交；区间完全相等的
+// 零距离嵌套组也算顶层，靠 cursor 跳过已被前一组消费的区间），顶层组之间的间隙为 plain，
+// 每个顶层组保持单个节点、其嵌套内层组递归成 children。
+function buildHighlightLayer(input: string, start: number, end: number, groups: readonly RegexCaptureRange[]): RegexHighlightNode[] {
+  const topLevels = groups.filter((group) => !groups.some((other) => other !== group && other.start <= group.start && other.end >= group.end && (other.start < group.start || other.end > group.end)));
+  topLevels.sort((left, right) => left.start - right.start);
+  const nodes: RegexHighlightNode[] = [];
+  let cursor = start;
+  for (const group of topLevels) {
+    if (group.end <= cursor) continue;
+    if (group.start > cursor) nodes.push({ text: input.slice(cursor, group.start), kind: "plain" });
+    const inner = groups.filter((nested) => nested !== group && nested.start >= group.start && nested.end <= group.end);
+    const children = inner.length ? buildHighlightLayer(input, group.start, group.end, inner) : undefined;
+    nodes.push({ text: input.slice(group.start, group.end), kind: "group", groupIndex: group.index, children });
+    cursor = group.end;
+  }
+  if (cursor < end) nodes.push({ text: input.slice(cursor, end), kind: "plain" });
+  return nodes;
+}
+
+export function regexHighlightTree(input: string, matches: readonly RegexMatch[]): RegexHighlightNode[] {
+  const nodes: RegexHighlightNode[] = [];
   let cursor = 0;
   for (const match of matches) {
     const start = match.index;
-    if (start < cursor || match.value === "") continue;
-    if (start > cursor) segments.push({ text: input.slice(cursor, start), matched: false });
-    segments.push({ text: input.slice(start, start + match.value.length), matched: true });
-    cursor = start + match.value.length;
+    const end = start + match.value.length;
+    if (match.value === "" || start < cursor) continue;
+    if (start > cursor) nodes.push({ text: input.slice(cursor, start), kind: "plain" });
+    const groups = match.groupRanges.filter((range) => range.start >= start && range.end <= end && range.end > range.start);
+    const children = groups.length ? buildHighlightLayer(input, start, end, groups) : undefined;
+    nodes.push({ text: input.slice(start, end), kind: "match", children });
+    cursor = end;
   }
-  if (cursor < input.length) segments.push({ text: input.slice(cursor), matched: false });
-  return segments;
+  if (cursor < input.length) nodes.push({ text: input.slice(cursor), kind: "plain" });
+  return nodes;
 }
 
 export interface RegexProResult extends RegexTestResult {
