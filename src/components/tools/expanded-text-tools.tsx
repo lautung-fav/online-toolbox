@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { Eraser, Plus } from "@phosphor-icons/react";
 import {
   DEFAULT_SNOWFLAKE_EPOCH,
@@ -30,6 +30,7 @@ import {
   generateUuidV4,
   hashText,
   md5Hex,
+  jsonHighlightTokens,
   jsonToSchema,
   lookupHttpStatus,
   parseChmodMode,
@@ -97,6 +98,12 @@ function ResultActions({ value, filename, mime = "text/plain;charset=utf-8" }: {
 
 function ResultBox({ value, placeholder = "结果会显示在这里。" }: { value: string; placeholder?: string }) {
   return <pre className={`result-box ${value ? "" : "muted"}`}>{value || placeholder}</pre>;
+}
+
+// ticket #21a：JSON 语法高亮视图（对齐本地版 jsonHighlight 五类着色语义），React span 渲染，plain 段不包 span。
+function JsonHighlightView({ value, placeholder = "结果会显示在这里。" }: { value: string; placeholder?: string }) {
+  const tokens = useMemo(() => jsonHighlightTokens(value), [value]);
+  return <pre className={`result-box ${value ? "" : "muted"}`}>{value ? tokens.map(({ text, kind }, index) => kind === "plain" ? <Fragment key={index}>{text}</Fragment> : <span className={`tok-${kind}`} key={index}>{text}</span>) : placeholder}</pre>;
 }
 
 function UnsupportedTool({ toolId }: { toolId: string }) {
@@ -174,7 +181,7 @@ function JsonTool() {
       {error && <ToolError>{error}</ToolError>}
       {status && <ToolSuccess>{status}</ToolSuccess>}
     </div>
-    <div className="tool-panel"><div className="stats-grid"><div className="stat-box"><strong>{inputCharacters}</strong><span>输入字符数</span></div></div><ToolLabel>处理结果</ToolLabel><ResultBox placeholder="格式化或压缩后的 JSON 会显示在这里。" value={result} /><ResultActions filename="formatted.json" mime="application/json;charset=utf-8" value={result} /></div>
+    <div className="tool-panel"><div className="stats-grid"><div className="stat-box"><strong>{inputCharacters}</strong><span>输入字符数</span></div></div><ToolLabel>处理结果</ToolLabel><JsonHighlightView placeholder="格式化或压缩后的 JSON 会显示在这里。" value={result} /><ResultActions filename="formatted.json" mime="application/json;charset=utf-8" value={result} /></div>
   </div>;
 }
 

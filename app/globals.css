@@ -272,3 +272,13 @@ a { color: inherit; text-decoration: none; }
   .field-grid { grid-template-columns: 1fr; }
   .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ticket #21a：JSON 语法高亮（对齐本地版 tok-key/str/num/bool/null 五类着色） */
+.tok-key { color: #0b6aa6; }
+.tok-str { color: #217346; }
+.tok-num { color: #b45309; }
+.tok-bool, .tok-null { color: #0f766e; }
+:root[data-theme="dark"] .tok-key { color: #7cb8e8; }
+:root[data-theme="dark"] .tok-str { color: #7fc799; }
+:root[data-theme="dark"] .tok-num { color: #e8a15c; }
+:root[data-theme="dark"] .tok-bool, :root[data-theme="dark"] .tok-null { color: #56c2b8; }
