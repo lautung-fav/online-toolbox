@@ -9,6 +9,7 @@ import {
   formatCode,
   generateGitignore,
   hexToText,
+  hexToTextLenient,
   markdownToWechat,
   parseUserAgent,
   searchEmoji,
@@ -74,5 +75,15 @@ describe("extra developer utilities", () => {
     expect(dockerRunCommand("node:22-alpine", "app", "3000:3000")).toContain("docker run");
     expect(dockerComposeYaml("app", "node:22-alpine")).toContain("services:");
     expect(() => dockerRunCommand("bad image")).toThrow();
+  });
+
+  it("controls hex output case and tolerates odd nibbles (ticket #19)", () => {
+    expect(textToHex("abc")).toBe("61 62 63");
+    expect(textToHex("工", "upper")).toBe("E5 B7 A5");
+    expect(hexToTextLenient("E5 B7 A5")).toEqual({ text: "工", droppedNibble: false });
+    expect(hexToTextLenient("0xE5B7A5E")).toEqual({ text: "工", droppedNibble: true });
+    expect(hexToTextLenient("e5;b7;a5")).toEqual({ text: "工", droppedNibble: false });
+    expect(hexToTextLenient("")).toEqual({ text: "", droppedNibble: false });
+    expect(() => hexToText("E5B7A5E")).toThrow(/偶数位/u);
   });
 });

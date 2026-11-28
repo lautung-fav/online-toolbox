@@ -17,6 +17,7 @@ export const categories: readonly CategoryDefinition[] = [
   { id: "life", label: "生活与杂务", description: "日常计算、效率、打印和生活查询工具", icon: "calculator" },
   { id: "finance", label: "财务与计算", description: "贷款、税费、投资和消费测算工具", icon: "percent" },
   { id: "css", label: "CSS 生成器", description: "可视化生成常用 CSS 代码和效果", icon: "brackets" },
+  { id: "ee", label: "电子工程", description: "欧姆定律、分压反馈等电路计算工具，支持 SI 工程写法输入", icon: "circuitry" },
   { id: "puzzle", label: "益智游戏", description: "可在浏览器本地玩的训练和益智工具", icon: "all" },
 ];
 

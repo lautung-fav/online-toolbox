@@ -389,9 +389,16 @@ export function createAsciiTable(includeExtended = false): AsciiEntry[] {
 }
 
 export function searchAsciiTable(query: string, includeExtended = false): AsciiEntry[] {
-  const normalized = query.trim().toLocaleLowerCase();
+  // ticket #19：查询自动剥 0x/0X 前缀（对齐本地版十六进制筛选）；带前缀的纯十六进制串按 HEX 字段精确匹配。
+  const trimmed = query.trim();
+  const hexPrefixed = /^0x[0-9a-f]+$/iu.test(trimmed);
+  const normalized = trimmed.replace(/^0x/iu, "").toLocaleLowerCase();
   const entries = createAsciiTable(includeExtended);
   if (!normalized) return entries;
+  if (hexPrefixed) {
+    const hexMatches = entries.filter((entry) => entry.hex === normalized.toUpperCase().padStart(2, "0"));
+    if (hexMatches.length) return hexMatches;
+  }
   const exact = entries.filter((entry) => entry.character === query || entry.display === query);
   if (exact.length) return exact;
   return entries.filter((entry) => `${entry.code} ${entry.hex} ${entry.octal} ${entry.binary} ${entry.character} ${entry.display} ${entry.escape}`.toLocaleLowerCase().includes(normalized));

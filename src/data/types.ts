@@ -8,6 +8,7 @@ export const categoryIds = [
   "life",
   "finance",
   "css",
+  "ee",
   "puzzle",
 ] as const;
 
@@ -29,6 +30,7 @@ export type IconKey =
   | "scissors"
   | "percent"
   | "calendar"
+  | "circuitry"
   | "arrow-left"
   | "arrow-right"
   | "shield";

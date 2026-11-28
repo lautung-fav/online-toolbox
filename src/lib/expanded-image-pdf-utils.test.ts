@@ -75,4 +75,11 @@ describe("expanded image and PDF pure utilities", () => {
     expect(formatPageNumber(2, 8, "fraction")).toBe("2 / 8");
     expect(() => formatPageNumber(9, 8, "plain")).toThrow("有效范围");
   });
+
+  it("accepts HEX color values without the leading hash (ticket #19)", () => {
+    expect(parseColor("2FA8FF")).toMatchObject({ r: 47, g: 168, b: 255, a: 1 });
+    expect(parseColor("FFF")).toMatchObject({ r: 255, g: 255, b: 255, a: 1 });
+    expect(parseColor("1266f5")).toMatchObject({ r: 18, g: 102, b: 245 });
+    expect(() => parseColor("12zz")).toThrow();
+  });
 });

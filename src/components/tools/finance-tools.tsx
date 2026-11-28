@@ -1,6 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
+// ticket #19：SI 词头换算复用电子工程共享库（parseSI/formatSI 为纯函数；跨组组件层 import，经确认无架构冲突）。
+import { SI_PREFIXES, SI_PREFIX_MULTIPLIERS, formatSI, formatSignificant, parseSI } from "@/lib/ee-utils";
 import { CopyButton, ToolLabel } from "./shared";
 
 export function FinanceTools({ toolId }: { toolId: string }) {
@@ -46,12 +48,61 @@ function ExpressionCalculator() {
 }
 
 const lengthUnits = { mm: 1, cm: 10, m: 1000, km: 1_000_000, inch: 25.4, ft: 304.8 } as const;
+
+// ticket #19：SI 词头换算（对齐本地版 units.html）——
+// 词头阶梯与乘数统一取自 ee-utils 的 SI_PREFIXES / SI_PREFIX_MULTIPLIERS，此处只派生 select 选项文案。
+// 历史差异说明：旧本地乘数表是 ee-utils 全表的子集（无 K/U/N/P 大小写别名与 R/r 小数点简写）；
+// 换算器的查表键只来自下方 select 的 9 个选项，故共用全表后行为不变。
+const SUPERSCRIPT: Record<string, string> = { "0": "⁰", "1": "¹", "2": "²", "3": "³", "4": "⁴", "5": "⁵", "6": "⁶", "7": "⁷", "8": "⁸", "9": "⁹", "-": "⁻" };
+const SI_PREFIX_OPTIONS = SI_PREFIXES.map(({ p, e }) => ({
+  value: p === "µ" ? "u" : p,
+  label: `${p || "无"}（10${String(e).split("").map((char) => SUPERSCRIPT[char] ?? char).join("")}）`,
+  display: p,
+}));
+
+function SiPrefixSelect({ id, label, value, onChange }: { id: string; label: string; value: string; onChange: (value: string) => void }) {
+  return <div><ToolLabel htmlFor={id}>{label}</ToolLabel><select className="tool-select" id={id} onChange={(event) => onChange(event.target.value)} value={value}>{SI_PREFIX_OPTIONS.map((prefix) => <option key={prefix.value || "none"} value={prefix.value}>{prefix.label}</option>)}</select></div>;
+}
+
+function SiPrefixConverter({ modeSelect }: { modeSelect: React.ReactNode }) {
+  const [siValue, setSiValue] = useState("100");
+  const [siFrom, setSiFrom] = useState("u");
+  const [siTo, setSiTo] = useState("");
+  const [siUnit, setSiUnit] = useState("F");
+  const parsed = useMemo(() => {
+    const raw = siValue.trim();
+    const entries: string[] = [];
+    const notes: string[] = [];
+    if (!raw) return { entries, notes, error: "" };
+    const base = parseSI(raw);
+    const plainNumber = Number(raw);
+    const hasOwnPrefix = Number.isFinite(base) && !(Number.isFinite(plainNumber) && plainNumber === base);
+    if (!Number.isFinite(base)) return { entries, notes, error: "数值无法解析（支持 4k7 / 100n / 10mV / 1e-6 等工程写法）。" };
+    const fromMultiplier = SI_PREFIX_MULTIPLIERS[siFrom] ?? 1;
+    const value = hasOwnPrefix ? base : plainNumber * fromMultiplier;
+    if (hasOwnPrefix) notes.push("检测到输入自带词头，已按其解析（忽略「输入词头」选择）。");
+    const toPrefix = SI_PREFIX_OPTIONS.find((prefix) => prefix.value === siTo);
+    const toMultiplier = SI_PREFIX_MULTIPLIERS[siTo] ?? 1;
+    const unitText = siUnit.trim();
+    const target = value / toMultiplier;
+    entries.push(`换算结果：${formatSignificant(target, 6)} ${toPrefix?.display ?? ""}${unitText}`.trimEnd());
+    entries.push(`标准写法：${formatSI(value, unitText, 5)}`);
+    entries.push(`科学计数法：${value.toExponential(4)} ${unitText}`.trimEnd());
+    return { entries, notes, error: "" };
+  }, [siFrom, siTo, siUnit, siValue]);
+  return <div className="tool-workspace-grid"><div className="tool-panel">{modeSelect}<ToolLabel htmlFor="si-value">数值</ToolLabel><input className="tool-input" id="si-value" onChange={(event) => setSiValue(event.target.value)} placeholder="如 4k7 / 100n / 1e-6" value={siValue} /><div className="field-grid"><SiPrefixSelect id="si-from" label="输入词头" onChange={setSiFrom} value={siFrom} /><SiPrefixSelect id="si-to" label="目标词头" onChange={setSiTo} value={siTo} /></div><ToolLabel htmlFor="si-unit">单位（可选）</ToolLabel><input className="tool-input" id="si-unit" onChange={(event) => setSiUnit(event.target.value)} placeholder="如 Ω / F / Hz" value={siUnit} /><p>支持工程写法：自带词头的输入（如 4k7、10mV）会自动解析；纯数字按「输入词头」换算。全部在浏览器内完成。</p></div><div className="tool-panel"><ToolLabel>SI 词头换算</ToolLabel>{parsed.entries.length ? <div className="result-box">{parsed.entries.join("\n")}</div> : <div className="result-box muted">输入数值即可换算。</div>}{parsed.notes.map((note) => <p key={note}>{note}</p>)}{parsed.error && <p className="tool-error" role="alert">{parsed.error}</p>}{parsed.entries.length > 0 && <div className="tool-actions"><CopyButton text={parsed.entries.join("\n")} /></div>}</div></div>;
+}
+
 function UnitConverter() {
+  // ticket #19：新增 SI 词头换算模式（保留长度换算为默认，沿用远程既有实现）。
+  const [mode, setMode] = useState<"length" | "si">("length");
   const [value, setValue] = useState(1);
   const [from, setFrom] = useState<keyof typeof lengthUnits>("m");
   const [to, setTo] = useState<keyof typeof lengthUnits>("cm");
   const result = (value * lengthUnits[from]) / lengthUnits[to];
-  return <div className="tool-workspace-grid"><div className="tool-panel"><NumberField id="unit-value" label="数值" value={value} onChange={setValue} /><div className="field-grid"><div><ToolLabel htmlFor="unit-from">从</ToolLabel><select className="tool-select" id="unit-from" onChange={(event) => setFrom(event.target.value as typeof from)} value={from}>{Object.keys(lengthUnits).map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select></div><div><ToolLabel htmlFor="unit-to">换算为</ToolLabel><select className="tool-select" id="unit-to" onChange={(event) => setTo(event.target.value as typeof to)} value={to}>{Object.keys(lengthUnits).map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select></div></div></div><Output label="换算结果" value={`${result.toLocaleString("zh-CN", { maximumFractionDigits: 8 })} ${to}`} /></div>;
+  const modeSelect = <><ToolLabel htmlFor="unit-mode">换算模式</ToolLabel><select className="tool-select" id="unit-mode" onChange={(event) => setMode(event.target.value as "length" | "si")} value={mode}><option value="length">长度单位</option><option value="si">SI 词头（4k7 / 100n / 10mV）</option></select></>;
+  if (mode === "si") return <SiPrefixConverter modeSelect={modeSelect} />;
+  return <div className="tool-workspace-grid"><div className="tool-panel">{modeSelect}<NumberField id="unit-value" label="数值" value={value} onChange={setValue} /><div className="field-grid"><div><ToolLabel htmlFor="unit-from">从</ToolLabel><select className="tool-select" id="unit-from" onChange={(event) => setFrom(event.target.value as typeof from)} value={from}>{Object.keys(lengthUnits).map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select></div><div><ToolLabel htmlFor="unit-to">换算为</ToolLabel><select className="tool-select" id="unit-to" onChange={(event) => setTo(event.target.value as typeof to)} value={to}>{Object.keys(lengthUnits).map((unit) => <option key={unit} value={unit}>{unit}</option>)}</select></div></div></div><Output label="换算结果" value={`${result.toLocaleString("zh-CN", { maximumFractionDigits: 8 })} ${to}`} /></div>;
 }
 
 function AgeCalculator() {

@@ -13,6 +13,7 @@ const categoryIcons: Record<string, IconKey> = {
   life: "calculator",
   finance: "percent",
   css: "brackets",
+  ee: "circuitry",
   puzzle: "all",
 };
 
@@ -26,6 +27,7 @@ const categoryColors: Record<string, string> = {
   life: "#00a889",
   finance: "#d97706",
   css: "#6657d9",
+  ee: "#0891b2",
   puzzle: "#e05a33",
 };
 
@@ -58,15 +60,16 @@ const extraLocalExecutors = new Set(["hex-viewer", "hex-frame", "yaml-csv-xml", 
 
 const cssExecutors = new Set(["css-gradient", "css-shadow", "css-bezier", "css-radius", "css-clip-path", "css-flexbox"]);
 const financeExecutors = new Set(["calculator", "unit", "age-calc", "numcn", "compound", "mortgage", "car-loan", "consumer-loan", "loan-rate", "fire-calc", "discount", "final-price", "aa-split", "vat-split", "margin-calc", "roi-calc", "job-worth", "floor-material-calc", "tile-material-calc", "paint-material-calc", "wallpaper-calc", "shoe-size", "clothing-size"]);
+const eeExecutors = new Set(["ohms-law", "voltage-divider", "led-resistor", "resistor-color-code", "e-series", "energy-storage", "rc-time-constant", "reactance-resonance", "timer-555", "pcb-trace-width", "awg-wire-gauge", "bigint-calc", "bitwise-ops", "ieee754-inspect", "html-entities", "http-status-codes", "ee-formulas"]);
 
 function executorFor(slug: string): ToolExecutorId {
   if (implementedExecutors[slug]) return implementedExecutors[slug];
-  if (expandedTextExecutors.has(slug) || extraDeveloperExecutors.has(slug) || extraChineseLifeExecutors.has(slug) || mediaExecutors.has(slug) || imagePdfExecutors.has(slug) || resourceExecutors.has(slug) || extraPdfImageExecutors.has(slug) || extraFinanceExecutors.has(slug) || extraAudioExecutors.has(slug) || extraLifeLightExecutors.has(slug) || extraLocalExecutors.has(slug) || cssExecutors.has(slug) || financeExecutors.has(slug)) return slug;
+  if (expandedTextExecutors.has(slug) || extraDeveloperExecutors.has(slug) || extraChineseLifeExecutors.has(slug) || mediaExecutors.has(slug) || imagePdfExecutors.has(slug) || resourceExecutors.has(slug) || extraPdfImageExecutors.has(slug) || extraFinanceExecutors.has(slug) || extraAudioExecutors.has(slug) || extraLifeLightExecutors.has(slug) || extraLocalExecutors.has(slug) || cssExecutors.has(slug) || financeExecutors.has(slug) || eeExecutors.has(slug)) return slug;
   return `catalog:${slug}`;
 }
 
 function coverageFor(slug: string): ToolDefinition["coverage"] {
-  if (implementedExecutors[slug] || cssExecutors.has(slug) || financeExecutors.has(slug)) return "full";
+  if (implementedExecutors[slug] || cssExecutors.has(slug) || financeExecutors.has(slug) || eeExecutors.has(slug)) return "full";
   if (expandedTextExecutors.has(slug) || extraDeveloperExecutors.has(slug) || extraChineseLifeExecutors.has(slug) || mediaExecutors.has(slug) || imagePdfExecutors.has(slug) || resourceExecutors.has(slug) || extraPdfImageExecutors.has(slug) || extraFinanceExecutors.has(slug) || extraAudioExecutors.has(slug) || extraLifeLightExecutors.has(slug) || extraLocalExecutors.has(slug)) return "partial";
   return "catalog-only";
 }
