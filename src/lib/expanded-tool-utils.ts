@@ -493,11 +493,16 @@ function bytesToHex(bytes: Uint8Array): string {
 
 export type HashAlgorithm = "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512";
 
-export async function hashText(input: string, algorithm: HashAlgorithm): Promise<string> {
+// ticket #25：字节入口供文件校验复用，hashText 是其 UTF-8 文本门面。
+export async function hashBytes(data: BufferSource, algorithm: HashAlgorithm): Promise<string> {
   const runtimeCrypto = globalThis.crypto;
   if (!runtimeCrypto?.subtle) throw new Error("当前浏览器不支持 Web Crypto，无法安全计算哈希。");
-  const buffer = await runtimeCrypto.subtle.digest(algorithm, new TextEncoder().encode(input));
+  const buffer = await runtimeCrypto.subtle.digest(algorithm, data);
   return bytesToHex(new Uint8Array(buffer));
+}
+
+export async function hashText(input: string, algorithm: HashAlgorithm): Promise<string> {
+  return hashBytes(new TextEncoder().encode(input), algorithm);
 }
 
 // ticket #19：纯 JS MD5（对齐本地版 app.js md5Bytes），供 hash 工具与 SHA 家族并列输出。
@@ -561,14 +566,27 @@ export function md5Hex(input: string): string {
   return md5Bytes(new TextEncoder().encode(input));
 }
 
-// ticket #23：HMAC（WebCrypto subtle.sign），key/message 均按 UTF-8 编码；算法限 SHA 家族（WebCrypto 无 MD5-HMAC）。
-export async function hmacHex(algorithm: HashAlgorithm, key: string, message: string): Promise<string> {
+// ticket #23：HMAC（WebCrypto subtle.sign）；算法限 SHA 家族（WebCrypto 无 MD5-HMAC）。
+// ticket #25：字节入口 hmacBytes 供文件校验复用——key 为字符串时按 UTF-8 编码，message 保持原始字节；hmacHex 是其 UTF-8 文本门面。
+export async function hmacBytes(algorithm: HashAlgorithm, key: string | BufferSource, message: BufferSource): Promise<string> {
   const runtimeCrypto = globalThis.crypto;
   if (!runtimeCrypto?.subtle) throw new Error("当前浏览器不支持 Web Crypto，无法计算 HMAC。");
-  const encoder = new TextEncoder();
-  const cryptoKey = await runtimeCrypto.subtle.importKey("raw", encoder.encode(key), { name: "HMAC", hash: algorithm }, false, ["sign"]);
-  const signature = await runtimeCrypto.subtle.sign("HMAC", cryptoKey, encoder.encode(message));
+  const keyBytes = typeof key === "string" ? new TextEncoder().encode(key) : key;
+  const cryptoKey = await runtimeCrypto.subtle.importKey("raw", keyBytes, { name: "HMAC", hash: algorithm }, false, ["sign"]);
+  const signature = await runtimeCrypto.subtle.sign("HMAC", cryptoKey, message);
   return bytesToHex(new Uint8Array(signature));
+}
+
+export async function hmacHex(algorithm: HashAlgorithm, key: string, message: string): Promise<string> {
+  return hmacBytes(algorithm, key, new TextEncoder().encode(message));
+}
+
+// ticket #25：hash 文件校验的大小上限（triage 决策：限大小而非分块/流式）。
+export const HASH_FILE_MAX_BYTES = 100 * 1024 * 1024;
+
+export function assertHashFileSize(size: number): void {
+  if (!Number.isFinite(size) || size < 0) throw new Error("无法确定文件大小，请重新选择文件。");
+  if (size > HASH_FILE_MAX_BYTES) throw new Error(`文件超过 ${HASH_FILE_MAX_BYTES / (1024 * 1024)}MB（上限 ${HASH_FILE_MAX_BYTES} 字节），已拒绝计算，请选择更小的文件。`);
 }
 
 export function generateUuidV4(count = 1): string[] {

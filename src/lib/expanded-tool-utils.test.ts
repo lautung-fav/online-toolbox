@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_SNOWFLAKE_EPOCH,
+  HASH_FILE_MAX_BYTES,
+  assertHashFileSize,
   bytesToBase64,
   chmodInfo,
   convertCase,
@@ -22,8 +24,11 @@ import {
   formatNdjsonText,
   generateMockData,
   generateUuidV4,
+  hashBytes,
   hashText,
+  hmacBytes,
   hmacHex,
+  md5Bytes,
   md5Hex,
   jsonHighlightTokens,
   jsonToSchema,
@@ -355,5 +360,60 @@ describe("expanded tool utilities HMAC (ticket #23)", () => {
 
   it("rejects an empty HMAC key per the WebCrypto spec", async () => {
     await expect(hmacHex("SHA-256", "", "message")).rejects.toThrow();
+  });
+});
+
+// ticket #25 hash 文件校验：字节入口（hashBytes/hmacBytes/md5Bytes 复用）与文件大小守卫
+describe("expanded tool utilities hash file entries (ticket #25)", () => {
+  it("hashes arbitrary bytes for all SHA algorithms, matching node:crypto digests", async () => {
+    const { createHash } = await import("node:crypto");
+    const bytes = Uint8Array.from({ length: 256 }, (_, index) => index); // 非 UTF-8 文本可表示的二进制形态
+    for (const algorithm of ["SHA-1", "SHA-256", "SHA-384", "SHA-512"] as const) {
+      expect(await hashBytes(bytes, algorithm)).toBe(createHash(algorithm.toLowerCase()).update(bytes).digest("hex"));
+    }
+    expect(await hashBytes(new Uint8Array(0), "SHA-256")).toBe(createHash("sha256").update(new Uint8Array(0)).digest("hex"));
+  });
+
+  it("keeps hashText as the UTF-8 text facade over hashBytes", async () => {
+    const text = "工具箱 · file checksum";
+    expect(await hashText(text, "SHA-256")).toBe(await hashBytes(new TextEncoder().encode(text), "SHA-256"));
+  });
+
+  it("signs binary messages via hmacBytes with a UTF-8 key, matching node:crypto", async () => {
+    const { createHmac } = await import("node:crypto");
+    const key = "s3cret-密钥";
+    const messages = [
+      new Uint8Array([0x00, 0x01, 0xfe, 0xff]),
+      Uint8Array.from({ length: 64 }, (_, index) => (index * 13 + 5) % 256),
+    ];
+    const byteKey = Uint8Array.from({ length: 131 }, () => 0xaa); // RFC 4231 case 6 密钥形态（大于 SHA-256 分组）
+    for (const algorithm of ["SHA-1", "SHA-256", "SHA-384", "SHA-512"] as const) {
+      for (const message of messages) {
+        expect(await hmacBytes(algorithm, key, message)).toBe(createHmac(algorithm.toLowerCase(), key).update(message).digest("hex"));
+      }
+      expect(await hmacBytes(algorithm, byteKey, messages[0])).toBe(createHmac(algorithm.toLowerCase(), byteKey).update(messages[0]).digest("hex"));
+    }
+    // RFC 4231 case 6：key 0xaa×131，message "Test Using Larger Than Block-Size Key - Hash Key First"
+    expect(await hmacBytes("SHA-256", byteKey, new TextEncoder().encode("Test Using Larger Than Block-Size Key - Hash Key First"))).toBe(
+      "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54",
+    );
+  });
+
+  it("hashes binary messages with md5Bytes across padding-boundary lengths, matching node:crypto", async () => {
+    const { createHash } = await import("node:crypto");
+    const lengths = [55, 56, 63, 64, 65, 119, 120, 128, 1000];
+    for (const length of lengths) {
+      const bytes = Uint8Array.from({ length }, (_, index) => (index * 37 + 11) % 256);
+      expect(md5Bytes(bytes)).toBe(createHash("md5").update(bytes).digest("hex"));
+    }
+  });
+
+  it("enforces the file size guard with a clear error above the limit", () => {
+    expect(HASH_FILE_MAX_BYTES).toBe(100 * 1024 * 1024);
+    expect(() => assertHashFileSize(0)).not.toThrow();
+    expect(() => assertHashFileSize(HASH_FILE_MAX_BYTES)).not.toThrow();
+    expect(() => assertHashFileSize(HASH_FILE_MAX_BYTES + 1)).toThrow(/100MB/u);
+    expect(() => assertHashFileSize(Number.NaN)).toThrow(/无法确定文件大小/u);
+    expect(() => assertHashFileSize(-1)).toThrow(/无法确定文件大小/u);
   });
 });

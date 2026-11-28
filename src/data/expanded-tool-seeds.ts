@@ -603,10 +603,10 @@ export const expandedToolSeeds = [
   {
     slug: "hash",
     title: "Hash",
-    description: "MD5/SHA · HMAC · 本地即时",
+    description: "MD5/SHA · HMAC · 文件校验",
     categoryId: "dev",
     iconEmoji: "#️⃣",
-    keywords: ["hash","Hash"],
+    keywords: ["hash","Hash","MD5","SHA","校验"],
   },
   {
     slug: "regex",
