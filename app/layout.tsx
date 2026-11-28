@@ -3,7 +3,7 @@ import { ThemeProvider } from "@/components/theme-provider";
 import { themeStorageKey } from "@/lib/theme";
 import "./globals.css";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://online-toolbox-rosy.vercel.app";
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://online-toolbox.2281876422.workers.dev";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),

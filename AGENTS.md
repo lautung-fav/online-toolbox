@@ -49,7 +49,7 @@ The first 15 tools must work without a network request carrying the original inp
 
 ## Deployment
 
-The root app is deployed to Vercel with framework-managed Next.js SSR/static generation. Vercel may render pages, but no tool input is sent to Vercel. The popular-tools stats worker (`worker/`) deploys separately to Cloudflare Workers (`npx wrangler deploy`, see `worker/README.md`) and is read by the app through `NEXT_PUBLIC_STATS_URL`. Never commit `.env` files, Vercel tokens, or generated `.vercel/` state.
+The root app is deployed to Cloudflare Workers via `@opennextjs/cloudflare` (`npm run deploy`; requires Next >= 16.4.5, ISR incremental cache on KV + DO queue — see `docs/adr/0003-cloudflare-workers-migration.md`). Vercel is no longer used. The popular-tools stats worker (`worker/`) deploys separately (`npx wrangler deploy --config worker/wrangler.toml`, see `worker/README.md`) and is read by the app through `NEXT_PUBLIC_STATS_URL`; `NEXT_PUBLIC_*` values are build-time inlined. Never commit `.env` files, or generated `.vercel/` / `.wrangler/` / `.open-next/` state.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
