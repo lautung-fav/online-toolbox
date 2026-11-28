@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Eraser, Plus } from "@phosphor-icons/react";
 import {
   DEFAULT_SNOWFLAKE_EPOCH,
-  HTTP_METHOD_REFERENCES,
   type CaseConvertMode,
   type HashAlgorithm,
+  type RegexHighlightNode,
   type TimestampUnit,
   base64ToBytes,
   bytesToBase64,
@@ -29,24 +29,25 @@ import {
   generateMockData,
   generateUuidV4,
   hashText,
+  hmacHex,
   md5Hex,
+  jsonHighlightTokens,
   jsonToSchema,
-  lookupHttpStatus,
   parseChmodMode,
   parseDelimitedText,
   parseJson,
   parseNdjson,
   parseUrlReference,
-  regexHighlightSegments,
+  regexHighlightTree,
   relativeTimestamp,
   renderAsciiTable,
   runRegexPro,
   schemaToTypeScript,
-  searchHttpReference,
   testRegex,
   timestampToDetails,
   transformUrlText,
 } from "@/lib/expanded-tool-utils";
+import { HTTP_METHOD_REFERENCES, lookupHttpStatus, searchHttpReference } from "@/lib/http-reference";
 import { CopyButton, DownloadButton, FilePicker, ToolError, ToolLabel, ToolSuccess, copyText } from "./shared";
 
 export const EXPANDED_TOOL_IDS = [
@@ -97,6 +98,12 @@ function ResultActions({ value, filename, mime = "text/plain;charset=utf-8" }: {
 
 function ResultBox({ value, placeholder = "结果会显示在这里。" }: { value: string; placeholder?: string }) {
   return <pre className={`result-box ${value ? "" : "muted"}`}>{value || placeholder}</pre>;
+}
+
+// ticket #21a：JSON 语法高亮视图（对齐本地版 jsonHighlight 五类着色语义），React span 渲染，plain 段不包 span。
+function JsonHighlightView({ value, placeholder = "结果会显示在这里。" }: { value: string; placeholder?: string }) {
+  const tokens = useMemo(() => jsonHighlightTokens(value), [value]);
+  return <pre className={`result-box ${value ? "" : "muted"}`}>{value ? tokens.map(({ text, kind }, index) => kind === "plain" ? <Fragment key={index}>{text}</Fragment> : <span className={`tok-${kind}`} key={index}>{text}</span>) : placeholder}</pre>;
 }
 
 function UnsupportedTool({ toolId }: { toolId: string }) {
@@ -174,7 +181,7 @@ function JsonTool() {
       {error && <ToolError>{error}</ToolError>}
       {status && <ToolSuccess>{status}</ToolSuccess>}
     </div>
-    <div className="tool-panel"><div className="stats-grid"><div className="stat-box"><strong>{inputCharacters}</strong><span>输入字符数</span></div></div><ToolLabel>处理结果</ToolLabel><ResultBox placeholder="格式化或压缩后的 JSON 会显示在这里。" value={result} /><ResultActions filename="formatted.json" mime="application/json;charset=utf-8" value={result} /></div>
+    <div className="tool-panel"><div className="stats-grid"><div className="stat-box"><strong>{inputCharacters}</strong><span>输入字符数</span></div></div><ToolLabel>处理结果</ToolLabel><JsonHighlightView placeholder="格式化或压缩后的 JSON 会显示在这里。" value={result} /><ResultActions filename="formatted.json" mime="application/json;charset=utf-8" value={result} /></div>
   </div>;
 }
 
@@ -324,17 +331,24 @@ function HashDigestRow({ algorithm, value }: { algorithm: string; value: string 
 function HashTool() {
   const [input, setInput] = useState("工具箱 · browser-local");
   const [algorithm, setAlgorithm] = useState<HashAlgorithm>("SHA-256");
-  const [shaResult, setShaResult] = useState("");
+  const [hmacKey, setHmacKey] = useState("");
+  const [shaResult, setShaResult] = useState<{ label: string; value: string } | null>(null);
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const md5Result = useMemo(() => md5Hex(input), [input]);
   const inputBytes = useMemo(() => new TextEncoder().encode(input).length, [input]);
+  // ticket #23：HMAC 密钥非空时 SHA 行输出 HMAC（WebCrypto subtle.sign），MD5 行保持普通 MD5（WebCrypto 无 HMAC-MD5）。
   const run = async () => {
     setPending(true);
-    try { setShaResult(await hashText(input, algorithm)); setError(""); } catch (cause) { setShaResult(""); setError(errorMessage(cause, "Hash 计算失败。")); } finally { setPending(false); }
+    try {
+      const label = hmacKey ? `HMAC-${algorithm}` : algorithm;
+      const value = hmacKey ? await hmacHex(algorithm, hmacKey, input) : await hashText(input, algorithm);
+      setShaResult({ label, value });
+      setError("");
+    } catch (cause) { setShaResult(null); setError(errorMessage(cause, "Hash 计算失败。")); } finally { setPending(false); }
   };
-  const combined = `${md5Result}${shaResult ? `\n${shaResult}` : ""}`;
-  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-hash-algorithm">算法</ToolLabel><select className="tool-select" id="expanded-hash-algorithm" onChange={(event) => setAlgorithm(event.target.value as HashAlgorithm)} value={algorithm}><option>SHA-256</option><option>SHA-1</option><option>SHA-384</option><option>SHA-512</option></select><ToolLabel htmlFor="expanded-hash-input">输入文本</ToolLabel><textarea className="tool-textarea" id="expanded-hash-input" onChange={(event) => setInput(event.target.value)} value={input} /><div className="tool-actions"><button className="primary-button" disabled={pending} onClick={() => void run()} type="button">{pending ? "计算中…" : "计算 Hash"}</button></div>{error && <ToolError>{error}</ToolError>}<p>MD5 由内置纯 JS 实现即时计算；SHA 家族使用浏览器 Web Crypto，浏览器没有 subtle crypto 时仅显示 MD5。</p></div><div className="tool-panel"><div className="stats-grid"><div className="stat-box"><strong>{inputBytes}</strong><span>输入字节数（UTF-8）</span></div></div><ToolLabel>摘要结果（十六进制）</ToolLabel><div className="match-list"><HashDigestRow algorithm="MD5" value={md5Result} />{shaResult ? <HashDigestRow algorithm={algorithm} value={shaResult} /> : <ResultBox placeholder={`点击“计算 Hash”计算 ${algorithm}，MD5 已实时显示。`} value="" />}</div><p>MD5 仅适合做校验/指纹，不应作为安全摘要。</p><ResultActions filename="hash.txt" value={combined} /></div></div>;
+  const combined = `${md5Result}${shaResult ? `\n${shaResult.value}` : ""}`;
+  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-hash-algorithm">算法</ToolLabel><select className="tool-select" id="expanded-hash-algorithm" onChange={(event) => setAlgorithm(event.target.value as HashAlgorithm)} value={algorithm}><option>SHA-256</option><option>SHA-1</option><option>SHA-384</option><option>SHA-512</option></select><ToolLabel htmlFor="expanded-hash-hmac-key">HMAC 密钥（可选）</ToolLabel><input className="tool-input" id="expanded-hash-hmac-key" onChange={(event) => setHmacKey(event.target.value)} value={hmacKey} /><ToolLabel htmlFor="expanded-hash-input">输入文本</ToolLabel><textarea className="tool-textarea" id="expanded-hash-input" onChange={(event) => setInput(event.target.value)} value={input} /><div className="tool-actions"><button className="primary-button" disabled={pending} onClick={() => void run()} type="button">{pending ? "计算中…" : "计算 Hash"}</button></div>{error && <ToolError>{error}</ToolError>}<p>MD5 由内置纯 JS 实现即时计算；SHA 家族使用浏览器 Web Crypto，浏览器没有 subtle crypto 时仅显示 MD5。填写 HMAC 密钥后，SHA 行改输出 HMAC（key 与消息均按 UTF-8 编码）；MD5 行不受密钥影响——WebCrypto 不支持 HMAC-MD5。</p></div><div className="tool-panel"><div className="stats-grid"><div className="stat-box"><strong>{inputBytes}</strong><span>输入字节数（UTF-8）</span></div></div><ToolLabel>摘要结果（十六进制）</ToolLabel><div className="match-list"><HashDigestRow algorithm="MD5" value={md5Result} />{shaResult ? <HashDigestRow algorithm={shaResult.label} value={shaResult.value} /> : <ResultBox placeholder={`点击“计算 Hash”计算 ${hmacKey ? `HMAC-${algorithm}` : algorithm}，MD5 已实时显示。`} value="" />}</div><p>MD5 仅适合做校验/指纹，不应作为安全摘要。</p><ResultActions filename="hash.txt" value={combined} /></div></div>;
 }
 
 function UuidGeneratorTool() {
@@ -414,6 +428,18 @@ function RegexMatches({ matches }: { matches: ReturnType<typeof testRegex>["matc
   return <div className="match-list">{matches.map((match, index) => <div className="match-item" key={`${match.index}-${index}`}><strong>{match.value || "（空匹配）"}</strong><span> · 位置 {match.index}</span>{match.captures.length > 0 && <small>捕获组：{JSON.stringify(match.captures)}</small>}</div>)}</div>;
 }
 
+// ticket #21b：高亮树递归渲染（整匹配 mark + 捕获组按组序号 4 色循环），嵌套组由 DOM 层级自然叠加，未参与匹配的组不产生节点。
+function renderRegexHighlightNode(node: RegexHighlightNode, key: string): ReactNode {
+  const content = node.children ? node.children.map((child, index) => renderRegexHighlightNode(child, `${key}-${index}`)) : node.text;
+  if (node.kind === "plain") return <Fragment key={key}>{node.text}</Fragment>;
+  if (node.kind === "match") return <mark className="regex-match-hl" key={key}>{content}</mark>;
+  return <span className={`regex-group-hl-${((node.groupIndex ?? 1) - 1) % 4 + 1}`} key={key}>{content}</span>;
+}
+
+function RegexHighlightPreview({ nodes }: { nodes: RegexHighlightNode[] }) {
+  return <div className="result-box" style={{ wordBreak: "break-all" }}>{nodes.map((node, index) => renderRegexHighlightNode(node, `hl-${index}`))}</div>;
+}
+
 function RegexTool() {
   const [pattern, setPattern] = useState("工具(箱|包)");
   const [flags, setFlags] = useState("g");
@@ -422,9 +448,9 @@ function RegexTool() {
     try { return { value: testRegex(pattern, flags, input), error: "" }; } catch (cause) { return { value: null, error: errorMessage(cause, "正则表达式无效。") }; }
   }, [flags, input, pattern]);
   const resultText = tested.value?.matches.map((match) => match.value).join("\n") ?? "";
-  // ticket #19：匹配文本高亮预览 + 2000 条上限提示（对齐本地版 span.match-hl 与 guard）。
-  const segments = useMemo(() => (tested.value ? regexHighlightSegments(input, tested.value.matches) : []), [input, tested.value]);
-  return <div className="tool-workspace-grid"><div className="tool-panel"><div className="field-grid"><div><ToolLabel htmlFor="expanded-regex-pattern">表达式</ToolLabel><input className="tool-input" id="expanded-regex-pattern" onChange={(event) => setPattern(event.target.value)} value={pattern} /></div><div><ToolLabel htmlFor="expanded-regex-flags">Flags</ToolLabel><input className="tool-input" id="expanded-regex-flags" onChange={(event) => setFlags(event.target.value)} value={flags} /></div></div><ToolLabel htmlFor="expanded-regex-input">测试文本</ToolLabel><textarea className="tool-textarea" id="expanded-regex-input" onChange={(event) => setInput(event.target.value)} value={input} />{tested.error && <ToolError>{tested.error}</ToolError>}<p>默认自动加入 g 以展示全部匹配；输入变化后结果实时更新。</p></div><div className="tool-panel"><ToolLabel>匹配结果（{tested.value?.matches.length ?? 0}{tested.value?.capped ? "，已达上限 2000，超出部分未显示" : ""}）</ToolLabel>{segments.length > 0 && <div className="result-box" style={{ wordBreak: "break-all" }}>{segments.map((segment, index) => segment.matched ? <mark key={`${segment.text}-${index}`} style={{ background: "var(--blue-soft)", color: "inherit", borderRadius: 3 }}>{segment.text}</mark> : <span key={`${segment.text}-${index}`}>{segment.text}</span>)}</div>}{tested.value && <RegexMatches matches={tested.value.matches} />}<ResultActions filename="regex-matches.txt" value={resultText} /></div></div>;
+  // ticket #21b：高亮预览从结果面板移到输入侧（textarea 下方），实时更新；保留 #19 的 2000 条上限行为。
+  const highlightTree = useMemo(() => (tested.value ? regexHighlightTree(input, tested.value.matches) : []), [input, tested.value]);
+  return <div className="tool-workspace-grid"><div className="tool-panel"><div className="field-grid"><div><ToolLabel htmlFor="expanded-regex-pattern">表达式</ToolLabel><input className="tool-input" id="expanded-regex-pattern" onChange={(event) => setPattern(event.target.value)} value={pattern} /></div><div><ToolLabel htmlFor="expanded-regex-flags">Flags</ToolLabel><input className="tool-input" id="expanded-regex-flags" onChange={(event) => setFlags(event.target.value)} value={flags} /></div></div><ToolLabel htmlFor="expanded-regex-input">测试文本</ToolLabel><textarea className="tool-textarea" id="expanded-regex-input" onChange={(event) => setInput(event.target.value)} value={input} />{!tested.error && input ? <><ToolLabel>匹配高亮</ToolLabel><RegexHighlightPreview nodes={highlightTree} /></> : null}{tested.error && <ToolError>{tested.error}</ToolError>}<p>默认自动加入 g 以展示全部匹配；输入变化后高亮与结果实时更新。</p></div><div className="tool-panel"><ToolLabel>匹配结果（{tested.value?.matches.length ?? 0}{tested.value?.capped ? "，已达上限 2000，超出部分未显示" : ""}）</ToolLabel>{tested.value && <RegexMatches matches={tested.value.matches} />}<ResultActions filename="regex-matches.txt" value={resultText} /></div></div>;
 }
 
 function RegexProTool() {

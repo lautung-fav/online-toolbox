@@ -15,6 +15,14 @@
   --text-muted: #8492a7;
   --blue: #1266f5;
   --blue-soft: #eef4ff;
+  --tok-key: #0b6aa6;
+  --tok-str: #217346;
+  --tok-num: #b45309;
+  --tok-bool: #0f766e;
+  --regex-group-1: #ffe3e3;
+  --regex-group-2: #fff3c4;
+  --regex-group-3: #d3f9d8;
+  --regex-group-4: #e5dbff;
   --shadow: 0 12px 34px rgba(31, 51, 81, 0.045);
 }
 
@@ -24,7 +32,7 @@ button { border: 0; }
 button:focus-visible, input:focus-visible, textarea:focus-visible, select:focus-visible { outline: 3px solid rgba(18, 102, 245, 0.2); outline-offset: 2px; }
 
 .app-shell { height: 100vh; min-height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: var(--surface-subtle); color: var(--text); transition: background 180ms ease, color 180ms ease; }
-:root[data-theme="dark"] { --surface: #111827; --surface-subtle: #0b1220; --surface-soft: #182337; --line: #263449; --line-strong: #34445d; --text: #eff5ff; --text-soft: #b3c1d6; --text-muted: #8496b2; --blue-soft: #1b355f; --shadow: 0 14px 34px rgba(0, 0, 0, 0.14); }
+:root[data-theme="dark"] { --surface: #111827; --surface-subtle: #0b1220; --surface-soft: #182337; --line: #263449; --line-strong: #34445d; --text: #eff5ff; --text-soft: #b3c1d6; --text-muted: #8496b2; --blue-soft: #1b355f; --tok-key: #7cb8e8; --tok-str: #7fc799; --tok-num: #e8a15c; --tok-bool: #56c2b8; --regex-group-1: #5c2f2b; --regex-group-2: #5a4a17; --regex-group-3: #1d5233; --regex-group-4: #473580; --shadow: 0 14px 34px rgba(0, 0, 0, 0.14); }
 .topbar { height: 72px; min-height: 72px; flex: 0 0 72px; display: grid; grid-template-columns: 240px minmax(360px, 1fr) auto; align-items: center; gap: 30px; padding: 0 28px 0 22px; background: var(--surface); border-bottom: 1px solid var(--line); position: relative; z-index: 10; }
 .brand-area, .top-actions, .search-bar, .top-action, .sidebar-item, .sidebar-theme, .panel-header, .section-heading, .refresh-button, .text-button, .tool-row-open, .show-all-button, .footer-note { display: flex; align-items: center; }
 .brand-area { gap: 13px; }
@@ -272,3 +280,16 @@ a { color: inherit; text-decoration: none; }
   .field-grid { grid-template-columns: 1fr; }
   .stats-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
+
+/* ticket #21a：JSON 语法高亮（对齐本地版 tok-key/str/num/bool/null 五类着色），色值收拢于 :root 主题变量 */
+.tok-key { color: var(--tok-key); }
+.tok-str { color: var(--tok-str); }
+.tok-num { color: var(--tok-num); }
+.tok-bool, .tok-null { color: var(--tok-bool); }
+
+/* ticket #21b：正则高亮预览（输入侧）——整匹配底色沿用 #19 mark 风格，捕获组按组序号 4 色循环叠加，色值收拢于 :root 主题变量 */
+.regex-match-hl { color: inherit; background: var(--blue-soft); border-radius: 3px; }
+.regex-group-hl-1 { background: var(--regex-group-1); }
+.regex-group-hl-2 { background: var(--regex-group-2); }
+.regex-group-hl-3 { background: var(--regex-group-3); }
+.regex-group-hl-4 { background: var(--regex-group-4); }

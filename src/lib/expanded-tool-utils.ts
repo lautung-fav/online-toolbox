@@ -45,6 +45,39 @@ export function formatJsonText(input: string, compact = false, indent = 2): stri
   return JSON.stringify(value, null, compact ? undefined : indent);
 }
 
+// ticket #21a：JSON 语法高亮 token 拆分。对齐本地版 jsonHighlight 的五类着色语义：
+// 字符串后跟 ":" 为 key，否则 str；true/false→bool；null→null；数字→num；其余 plain。
+// 拆分无损（tokens 拼接恒等于原串），渲染层用 React span 着色，避免 HTML 字符串拼接注入。
+export type JsonHighlightTokenKind = "key" | "str" | "num" | "bool" | "null" | "plain";
+
+export interface JsonHighlightToken {
+  text: string;
+  kind: JsonHighlightTokenKind;
+}
+
+const JSON_TOKEN_PATTERN = /("(?:\\u[a-fA-F0-9]{4}|\\[^u]|[^\\"])*"(?:\s*:)?|\b(?:true|false)\b|\bnull\b|-?\d+(?:\.\d*)?(?:[eE][+-]?\d+)?)/g;
+
+function classifyJsonToken(raw: string): JsonHighlightTokenKind {
+  if (raw.startsWith('"')) return /:$/.test(raw) ? "key" : "str";
+  if (raw === "true" || raw === "false") return "bool";
+  if (raw === "null") return "null";
+  return "num";
+}
+
+export function jsonHighlightTokens(json: string): JsonHighlightToken[] {
+  const tokens: JsonHighlightToken[] = [];
+  let cursor = 0;
+  JSON_TOKEN_PATTERN.lastIndex = 0;
+  for (let match = JSON_TOKEN_PATTERN.exec(json); match !== null; match = JSON_TOKEN_PATTERN.exec(json)) {
+    if (match.index > cursor) tokens.push({ text: json.slice(cursor, match.index), kind: "plain" });
+    const { 0: raw, index } = match;
+    tokens.push({ text: raw, kind: classifyJsonToken(raw) });
+    cursor = index + raw.length;
+  }
+  if (cursor < json.length) tokens.push({ text: json.slice(cursor), kind: "plain" });
+  return tokens;
+}
+
 export interface NdjsonRecord {
   line: number;
   value: unknown;
@@ -453,13 +486,18 @@ export function convertCase(input: string, mode: CaseConvertMode): string {
   return words.join("_").toLocaleUpperCase();
 }
 
+// 字节数组 → 小写十六进制串，本文件 MD5 / SHA / HMAC / UUID 等多处共用同一编码形态。
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export type HashAlgorithm = "SHA-1" | "SHA-256" | "SHA-384" | "SHA-512";
 
 export async function hashText(input: string, algorithm: HashAlgorithm): Promise<string> {
   const runtimeCrypto = globalThis.crypto;
   if (!runtimeCrypto?.subtle) throw new Error("当前浏览器不支持 Web Crypto，无法安全计算哈希。");
   const buffer = await runtimeCrypto.subtle.digest(algorithm, new TextEncoder().encode(input));
-  return Array.from(new Uint8Array(buffer), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return bytesToHex(new Uint8Array(buffer));
 }
 
 // ticket #19：纯 JS MD5（对齐本地版 app.js md5Bytes），供 hash 工具与 SHA 家族并列输出。
@@ -516,11 +554,21 @@ export function md5Bytes(message: Uint8Array): string {
   outputView.setInt32(4, b0, true);
   outputView.setInt32(8, c0, true);
   outputView.setInt32(12, d0, true);
-  return Array.from(output, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return bytesToHex(output);
 }
 
 export function md5Hex(input: string): string {
   return md5Bytes(new TextEncoder().encode(input));
+}
+
+// ticket #23：HMAC（WebCrypto subtle.sign），key/message 均按 UTF-8 编码；算法限 SHA 家族（WebCrypto 无 MD5-HMAC）。
+export async function hmacHex(algorithm: HashAlgorithm, key: string, message: string): Promise<string> {
+  const runtimeCrypto = globalThis.crypto;
+  if (!runtimeCrypto?.subtle) throw new Error("当前浏览器不支持 Web Crypto，无法计算 HMAC。");
+  const encoder = new TextEncoder();
+  const cryptoKey = await runtimeCrypto.subtle.importKey("raw", encoder.encode(key), { name: "HMAC", hash: algorithm }, false, ["sign"]);
+  const signature = await runtimeCrypto.subtle.sign("HMAC", cryptoKey, encoder.encode(message));
+  return bytesToHex(new Uint8Array(signature));
 }
 
 export function generateUuidV4(count = 1): string[] {
@@ -533,7 +581,7 @@ export function generateUuidV4(count = 1): string[] {
     runtimeCrypto.getRandomValues(bytes);
     bytes[6] = (bytes[6] & 0x0f) | 0x40;
     bytes[8] = (bytes[8] & 0x3f) | 0x80;
-    const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+    const hex = bytesToHex(bytes);
     return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
   });
 }
@@ -610,6 +658,14 @@ export interface RegexMatch {
   index: number;
   captures: string[];
   namedCaptures: Record<string, string | undefined>;
+  // ticket #21b：各捕获组在输入中的偏移（组序号 1-based），未参与匹配的组不出现。
+  groupRanges: RegexCaptureRange[];
+}
+
+export interface RegexCaptureRange {
+  index: number;
+  start: number;
+  end: number;
 }
 
 export interface RegexTestResult {
@@ -625,9 +681,27 @@ function globalRegexFlags(flags: string): string {
   return flags.includes("g") ? flags : `${flags}g`;
 }
 
+// ticket #21b：d flag 让 exec 返回各捕获组的输入偏移（indices）。
+type ExecArrayWithIndices = RegExpExecArray & { indices?: ReadonlyArray<readonly [number, number] | undefined> };
+
+const SUPPORTS_D_FLAG = (() => {
+  try {
+    new RegExp("", "d");
+    return true;
+  } catch {
+    return false;
+  }
+})();
+
+// 恒定请求捕获组 indices（正则高亮依赖 d 标志），运行环境不支持时静默降级。
+function compileRegex(pattern: string, flags: string): RegExp {
+  const effective = SUPPORTS_D_FLAG && !flags.includes("d") ? `${flags}d` : flags;
+  return new RegExp(pattern, effective);
+}
+
 export function testRegex(pattern: string, flags: string, input: string): RegexTestResult {
   const normalizedFlags = globalRegexFlags(flags);
-  const regex = new RegExp(pattern, normalizedFlags);
+  const regex = compileRegex(pattern, normalizedFlags);
   const matches: RegexMatch[] = [];
   let capped = false;
   let match: RegExpExecArray | null;
@@ -636,30 +710,67 @@ export function testRegex(pattern: string, flags: string, input: string): RegexT
       capped = true;
       break;
     }
-    matches.push({ value: match[0], index: match.index, captures: match.slice(1), namedCaptures: match.groups ? { ...match.groups } : {} });
+    const groupRanges: RegexCaptureRange[] = [];
+    const indices = (match as ExecArrayWithIndices).indices;
+    if (indices) for (let group = 1; group < indices.length; group += 1) {
+      const range = indices[group];
+      if (range) groupRanges.push({ index: group, start: range[0], end: range[1] });
+    }
+    matches.push({ value: match[0], index: match.index, captures: match.slice(1), namedCaptures: match.groups ? { ...match.groups } : {}, groupRanges });
     if (match[0] === "") regex.lastIndex += 1;
   }
   return { flags: normalizedFlags, matches, capped };
 }
 
-// ticket #19：正则匹配文本高亮分段（本地版 span.match-hl 的对齐实现）。
-export interface RegexHighlightSegment {
+// ticket #21b：高亮树（替换 #19 的平面分段 regexHighlightSegments，无其他使用者）。
+// 捕获组是匹配的子串且可嵌套，不能用平面 token 列表硬套；
+// 拆分无损（节点 text 拼接恒等于原串），渲染层递归渲染 span/mark，避免 HTML 字符串拼接注入。
+export type RegexHighlightKind = "plain" | "match" | "group";
+
+export interface RegexHighlightNode {
   text: string;
-  matched: boolean;
+  kind: RegexHighlightKind;
+  // kind === "group" 时的捕获组序号（1-based）。
+  groupIndex?: number;
+  // 被内层组覆盖的子节点；无内层组时省略。
+  children?: RegexHighlightNode[];
 }
 
-export function regexHighlightSegments(input: string, matches: readonly { value: string; index: number }[]): RegexHighlightSegment[] {
-  const segments: RegexHighlightSegment[] = [];
+// 分层构建：取当前层不被任何组严格包含的「顶层组」（组间只会嵌套或不相交；区间完全相等的
+// 零距离嵌套组也算顶层，靠 cursor 跳过已被前一组消费的区间），顶层组之间的间隙为 plain，
+// 每个顶层组保持单个节点、其嵌套内层组递归成 children。
+function buildHighlightLayer(input: string, start: number, end: number, groups: readonly RegexCaptureRange[]): RegexHighlightNode[] {
+  const topLevels = groups.filter((group) => !groups.some((other) => other !== group && other.start <= group.start && other.end >= group.end && (other.start < group.start || other.end > group.end)));
+  topLevels.sort((left, right) => left.start - right.start);
+  const nodes: RegexHighlightNode[] = [];
+  let cursor = start;
+  for (const group of topLevels) {
+    if (group.end <= cursor) continue;
+    if (group.start > cursor) nodes.push({ text: input.slice(cursor, group.start), kind: "plain" });
+    const inner = groups.filter((nested) => nested !== group && nested.start >= group.start && nested.end <= group.end);
+    const children = inner.length ? buildHighlightLayer(input, group.start, group.end, inner) : undefined;
+    nodes.push({ text: input.slice(group.start, group.end), kind: "group", groupIndex: group.index, children });
+    cursor = group.end;
+  }
+  if (cursor < end) nodes.push({ text: input.slice(cursor, end), kind: "plain" });
+  return nodes;
+}
+
+export function regexHighlightTree(input: string, matches: readonly RegexMatch[]): RegexHighlightNode[] {
+  const nodes: RegexHighlightNode[] = [];
   let cursor = 0;
   for (const match of matches) {
     const start = match.index;
-    if (start < cursor || match.value === "") continue;
-    if (start > cursor) segments.push({ text: input.slice(cursor, start), matched: false });
-    segments.push({ text: input.slice(start, start + match.value.length), matched: true });
-    cursor = start + match.value.length;
+    const end = start + match.value.length;
+    if (match.value === "" || start < cursor) continue;
+    if (start > cursor) nodes.push({ text: input.slice(cursor, start), kind: "plain" });
+    const groups = match.groupRanges.filter((range) => range.start >= start && range.end <= end && range.end > range.start);
+    const children = groups.length ? buildHighlightLayer(input, start, end, groups) : undefined;
+    nodes.push({ text: input.slice(start, end), kind: "match", children });
+    cursor = end;
   }
-  if (cursor < input.length) segments.push({ text: input.slice(cursor), matched: false });
-  return segments;
+  if (cursor < input.length) nodes.push({ text: input.slice(cursor), kind: "plain" });
+  return nodes;
 }
 
 export interface RegexProResult extends RegexTestResult {
@@ -738,7 +849,7 @@ function mockUuid(random: MockRandom): string {
   const bytes = Uint8Array.from({ length: 16 }, () => Math.floor(Math.max(0, Math.min(0.999999999, random())) * 256));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
-  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const hex = bytesToHex(bytes);
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
@@ -959,83 +1070,5 @@ export function decodeSnowflake(input: string, epochMs = DEFAULT_SNOWFLAKE_EPOCH
   };
 }
 
-export interface HttpStatusReference {
-  code: number;
-  phrase: string;
-  category: string;
-  description: string;
-}
-
-export interface HttpMethodReference {
-  method: string;
-  safe: boolean;
-  idempotent: boolean;
-  description: string;
-}
-
-/**
- * 远程既有 http-ref 工具（src/components/tools/expanded-text-tools.tsx 的 HttpReferenceTool）
- * 的 HTTP 状态码参考表，短语为现行 RFC 9110 口径。
- *
- * 双表分工（lautung/online-toolbox#24）：本表与 src/lib/ee-utils.ts 的 HTTP_CODES
- * （本地电子工程版 http-status-codes 工具的移植数据源）彼此独立、暂不合并——
- * 两表 phrase 口径不同：本表用 RFC 9110 短语（413 "Content Too Large"、
- * 422 "Unprocessable Content"），ee-utils 表沿用本地版 RFC 7231 时代短语
- * （413 "Payload Too Large"、422 "Unprocessable Entity"）；合并需改动本工具的
- * 展示行为，见 #24。
- */
-export const HTTP_STATUS_REFERENCES: readonly HttpStatusReference[] = [
-  { code: 100, phrase: "Continue", category: "1xx 信息", description: "请求的初始部分已收到，客户端可以继续发送。" },
-  { code: 101, phrase: "Switching Protocols", category: "1xx 信息", description: "服务器同意切换协议。" },
-  { code: 200, phrase: "OK", category: "2xx 成功", description: "请求成功。" },
-  { code: 201, phrase: "Created", category: "2xx 成功", description: "请求成功并创建了资源。" },
-  { code: 202, phrase: "Accepted", category: "2xx 成功", description: "请求已接受，但处理尚未完成。" },
-  { code: 204, phrase: "No Content", category: "2xx 成功", description: "请求成功，但没有响应内容。" },
-  { code: 206, phrase: "Partial Content", category: "2xx 成功", description: "服务器返回了范围请求的一部分内容。" },
-  { code: 301, phrase: "Moved Permanently", category: "3xx 重定向", description: "资源已永久移动到新的 URL。" },
-  { code: 302, phrase: "Found", category: "3xx 重定向", description: "资源暂时位于另一个 URL。" },
-  { code: 304, phrase: "Not Modified", category: "3xx 重定向", description: "资源未修改，可以使用缓存。" },
-  { code: 307, phrase: "Temporary Redirect", category: "3xx 重定向", description: "临时重定向且必须保持原请求方法。" },
-  { code: 308, phrase: "Permanent Redirect", category: "3xx 重定向", description: "永久重定向且必须保持原请求方法。" },
-  { code: 400, phrase: "Bad Request", category: "4xx 客户端错误", description: "请求语法或参数无效。" },
-  { code: 401, phrase: "Unauthorized", category: "4xx 客户端错误", description: "需要有效的身份认证凭据。" },
-  { code: 403, phrase: "Forbidden", category: "4xx 客户端错误", description: "服务器理解请求，但拒绝执行。" },
-  { code: 404, phrase: "Not Found", category: "4xx 客户端错误", description: "找不到请求的资源。" },
-  { code: 405, phrase: "Method Not Allowed", category: "4xx 客户端错误", description: "资源不支持当前请求方法。" },
-  { code: 408, phrase: "Request Timeout", category: "4xx 客户端错误", description: "服务器等待请求超时。" },
-  { code: 409, phrase: "Conflict", category: "4xx 客户端错误", description: "请求与当前资源状态冲突。" },
-  { code: 410, phrase: "Gone", category: "4xx 客户端错误", description: "资源已永久删除。" },
-  { code: 413, phrase: "Content Too Large", category: "4xx 客户端错误", description: "请求内容超过服务器允许的大小。" },
-  { code: 415, phrase: "Unsupported Media Type", category: "4xx 客户端错误", description: "请求媒体类型不受支持。" },
-  { code: 422, phrase: "Unprocessable Content", category: "4xx 客户端错误", description: "语法正确，但语义校验失败。" },
-  { code: 429, phrase: "Too Many Requests", category: "4xx 客户端错误", description: "请求频率超过限制。" },
-  { code: 500, phrase: "Internal Server Error", category: "5xx 服务端错误", description: "服务器遇到未预期的错误。" },
-  { code: 501, phrase: "Not Implemented", category: "5xx 服务端错误", description: "服务器不支持完成请求所需的能力。" },
-  { code: 502, phrase: "Bad Gateway", category: "5xx 服务端错误", description: "网关从上游收到无效响应。" },
-  { code: 503, phrase: "Service Unavailable", category: "5xx 服务端错误", description: "服务器暂时无法处理请求。" },
-  { code: 504, phrase: "Gateway Timeout", category: "5xx 服务端错误", description: "网关等待上游响应超时。" },
-];
-
-export const HTTP_METHOD_REFERENCES: readonly HttpMethodReference[] = [
-  { method: "GET", safe: true, idempotent: true, description: "读取资源，不应产生服务端副作用。" },
-  { method: "POST", safe: false, idempotent: false, description: "提交数据，常用于创建资源或触发动作。" },
-  { method: "PUT", safe: false, idempotent: true, description: "用完整表示替换或创建资源。" },
-  { method: "PATCH", safe: false, idempotent: false, description: "对资源进行部分修改。" },
-  { method: "DELETE", safe: false, idempotent: true, description: "删除资源。" },
-  { method: "HEAD", safe: true, idempotent: true, description: "只请求响应头，不返回响应体。" },
-  { method: "OPTIONS", safe: true, idempotent: true, description: "查询目标资源支持的通信选项。" },
-  { method: "TRACE", safe: true, idempotent: true, description: "回显请求链路，生产环境通常需要谨慎启用。" },
-];
-
-export function lookupHttpStatus(code: number): HttpStatusReference | undefined {
-  return HTTP_STATUS_REFERENCES.find((entry) => entry.code === code);
-}
-
-export function searchHttpReference(query: string): { statuses: HttpStatusReference[]; methods: HttpMethodReference[] } {
-  const normalized = query.trim().toLocaleLowerCase();
-  if (!normalized) return { statuses: [...HTTP_STATUS_REFERENCES], methods: [...HTTP_METHOD_REFERENCES] };
-  return {
-    statuses: HTTP_STATUS_REFERENCES.filter((entry) => `${entry.code} ${entry.phrase} ${entry.category} ${entry.description}`.toLocaleLowerCase().includes(normalized)),
-    methods: HTTP_METHOD_REFERENCES.filter((entry) => `${entry.method} ${entry.description}`.toLocaleLowerCase().includes(normalized)),
-  };
-}
+// HTTP 参考数据（状态码表 / 方法表与 lookup / search）已并入单一数据源
+// src/lib/http-reference.ts（lautung/online-toolbox#24），HttpReferenceTool 改从该模块消费。

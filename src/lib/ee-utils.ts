@@ -1328,68 +1328,8 @@ export function unescapeHtmlEntities(input: string): string {
     .replace(/&amp;/g, "&");
 }
 
-// ---------- HTTP 状态码 ----------
-
-export type HttpCodeEntry = readonly [code: number, phrase: string, description: string];
-
-/**
- * 35 条常用 HTTP 状态码：[状态码, 英文短语, 中文说明]，顺序与内容对齐本地版 app.js HTTP_CODES。
- *
- * 双表分工（lautung/online-toolbox#24）：本表只作为本地电子工程版 http-status-codes 工具
- * （src/components/tools/ee-tools.tsx）的移植数据源，与 src/lib/expanded-tool-utils.ts 的
- * HTTP_STATUS_REFERENCES（远程既有 http-ref 工具的数据源）彼此独立、暂不合并——
- * 两表 phrase 口径不同：本表沿用本地版 RFC 7231 时代短语（413 "Payload Too Large"、
- * 422 "Unprocessable Entity"），远程表用现行 RFC 9110 短语（413 "Content Too Large"、
- * 422 "Unprocessable Content"）；合并需改动远程既有工具的展示行为，见 #24。
- */
-export const HTTP_CODES: readonly HttpCodeEntry[] = [
-  [100, "Continue", "继续：已收到请求头，客户端应继续发送主体"],
-  [101, "Switching Protocols", "切换协议（如升级 WebSocket）"],
-  [200, "OK", "成功"],
-  [201, "Created", "已创建（POST/PUT 成功）"],
-  [202, "Accepted", "已接受，处理尚未完成"],
-  [204, "No Content", "成功但无返回体"],
-  [206, "Partial Content", "部分内容（Range 分段请求）"],
-  [301, "Moved Permanently", "永久重定向"],
-  [302, "Found", "临时重定向"],
-  [303, "See Other", "用 GET 访问其他 URI"],
-  [304, "Not Modified", "缓存仍有效"],
-  [307, "Temporary Redirect", "临时重定向（不改变方法）"],
-  [308, "Permanent Redirect", "永久重定向（不改变方法）"],
-  [400, "Bad Request", "请求语法错误"],
-  [401, "Unauthorized", "未认证（需要登录/凭据）"],
-  [403, "Forbidden", "已认证但无权限"],
-  [404, "Not Found", "资源不存在"],
-  [405, "Method Not Allowed", "HTTP 方法不支持"],
-  [408, "Request Timeout", "请求超时"],
-  [409, "Conflict", "状态冲突"],
-  [410, "Gone", "资源已永久删除"],
-  [413, "Payload Too Large", "请求体过大"],
-  [414, "URI Too Long", "URI 过长"],
-  [415, "Unsupported Media Type", "媒体类型不支持"],
-  [418, "I'm a teapot", "我是一个茶壶（彩蛋）"],
-  [422, "Unprocessable Entity", "语义错误（常用于校验失败）"],
-  [429, "Too Many Requests", "请求过多（限流）"],
-  [431, "Request Header Fields Too Large", "请求头过大"],
-  [451, "Unavailable For Legal Reasons", "因法律原因不可用"],
-  [500, "Internal Server Error", "服务器内部错误"],
-  [501, "Not Implemented", "未实现"],
-  [502, "Bad Gateway", "网关收到无效的上游响应"],
-  [503, "Service Unavailable", "服务暂不可用（过载/维护）"],
-  [504, "Gateway Timeout", "网关等待上游超时"],
-  [505, "HTTP Version Not Supported", "HTTP 版本不支持"],
-];
-
-/**
- * 状态码筛选：按状态码数字 / 英文短语 / 中文说明的 toLowerCase includes；
- * 空查询（含纯空白，trim 后为空）返回全表。
- */
-export function filterHttpCodes(query: string): readonly HttpCodeEntry[] {
-  const f = query.trim().toLowerCase();
-  if (!f) return HTTP_CODES;
-  return HTTP_CODES.filter(([code, phrase, description]) =>
-    String(code).includes(f) || phrase.toLowerCase().includes(f) || description.toLowerCase().includes(f));
-}
+// HTTP 状态码参考已并入单一数据源 src/lib/http-reference.ts（lautung/online-toolbox#24），
+// ee-tools 的 http-status-codes 工具改从该模块消费。
 
 // ---------- 公式速查（内容型参考页数据） ----------
 

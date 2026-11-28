@@ -23,20 +23,21 @@ import {
   generateMockData,
   generateUuidV4,
   hashText,
+  hmacHex,
   md5Hex,
+  jsonHighlightTokens,
   jsonToSchema,
-  lookupHttpStatus,
   parseChmodMode,
   parseDelimitedText,
   parseJson,
   parseNdjson,
   parseUrlReference,
-  regexHighlightSegments,
+  regexHighlightTree,
   relativeTimestamp,
+  type RegexHighlightNode,
   renderAsciiTable,
   runRegexPro,
   schemaToTypeScript,
-  searchHttpReference,
   testRegex,
   timestampToDetails,
   transformUrlText,
@@ -110,7 +111,7 @@ describe("expanded local tool utilities", () => {
     expect(renderAsciiTable([["Name", "Age"], ["Ada", "37"]])).toBe("+------+-----+\n| Name | Age |\n+======+=====+\n| Ada  | 37  |\n+------+-----+");
   });
 
-  it("round-trips chmod, decodes Snowflake fields, and searches HTTP references", () => {
+  it("round-trips chmod and decodes Snowflake fields", () => {
     expect(parseChmodMode("755")).toBe(0o755);
     expect(formatChmodSymbolic(0o755)).toBe("rwxr-xr-x");
     expect(parseChmodMode("rwxr-xr-x")).toBe(0o755);
@@ -120,9 +121,6 @@ describe("expanded local tool utilities", () => {
     const timestampPart = BigInt(123456789);
     const snowflakeId = ((timestampPart << BigInt(22)) | (BigInt(7) << BigInt(17)) | (BigInt(12) << BigInt(12)) | BigInt(99)).toString();
     expect(decodeSnowflake(snowflakeId, DEFAULT_SNOWFLAKE_EPOCH)).toMatchObject({ datacenterId: 7, workerId: 12, sequence: 99, rawTimestamp: "123456789" });
-    expect(lookupHttpStatus(404)?.phrase).toBe("Not Found");
-    expect(searchHttpReference("429").statuses[0].description).toContain("频率");
-    expect(searchHttpReference("GET").methods[0]).toMatchObject({ method: "GET", safe: true });
   });
 });
 
@@ -162,16 +160,98 @@ describe("expanded tool utilities overlap gaps (ticket #19)", () => {
     expect(testRegex("a", "g", "aa")).toMatchObject({ flags: "g", matches: [{ value: "a", index: 0 }, { value: "a", index: 1 }] });
   });
 
-  it("builds highlight segments aligned with regex matches", () => {
-    const { matches } = testRegex("\\d+", "g", "a12b3");
-    expect(regexHighlightSegments("a12b3", matches)).toEqual([
-      { text: "a", matched: false },
-      { text: "12", matched: true },
-      { text: "b", matched: false },
-      { text: "3", matched: true },
+  // ticket #21b：正则高亮预览改用树结构（整匹配 + 捕获组偏移），替换 #19 的平面分段 regexHighlightSegments。
+  it("annotates each regex match with the input offsets of its capture groups (ticket #21b)", () => {
+    const { matches } = testRegex("(工具)(箱|包)", "g", "工具箱和工具包");
+    expect(matches[0].groupRanges).toEqual([{ index: 1, start: 0, end: 2 }, { index: 2, start: 2, end: 3 }]);
+    expect(matches[1].groupRanges).toEqual([{ index: 1, start: 4, end: 6 }, { index: 2, start: 6, end: 7 }]);
+    expect(testRegex("a", "g", "aa").matches[0].groupRanges).toEqual([]);
+  });
+
+  it("keeps unmatched capture groups out of groupRanges and aligns named groups (ticket #21b)", () => {
+    const { matches } = testRegex("(a)|(b)", "g", "ab");
+    expect(matches[0].captures).toEqual(["a", undefined]);
+    expect(matches[0].groupRanges).toEqual([{ index: 1, start: 0, end: 1 }]);
+    expect(matches[1].groupRanges).toEqual([{ index: 2, start: 1, end: 2 }]);
+    const named = testRegex("(?<year>\\d{4})-(?<month>\\d{2})", "", "2026-11");
+    expect(named.matches[0].groupRanges).toEqual([{ index: 1, start: 0, end: 4 }, { index: 2, start: 5, end: 7 }]);
+    expect(testRegex("a", "dg", "aa").matches[0].groupRanges).toEqual([]);
+  });
+
+  it("builds a highlight tree with whole matches, capture groups and plain gaps (ticket #21b)", () => {
+    const { matches } = testRegex("(工具)(箱|包)", "g", "工具箱和工具包");
+    expect(regexHighlightTree("工具箱和工具包", matches)).toEqual([
+      {
+        text: "工具箱",
+        kind: "match",
+        children: [
+          { text: "工具", kind: "group", groupIndex: 1 },
+          { text: "箱", kind: "group", groupIndex: 2 },
+        ],
+      },
+      { text: "和", kind: "plain" },
+      {
+        text: "工具包",
+        kind: "match",
+        children: [
+          { text: "工具", kind: "group", groupIndex: 1 },
+          { text: "包", kind: "group", groupIndex: 2 },
+        ],
+      },
     ]);
-    expect(regexHighlightSegments("abc", [])).toEqual([{ text: "abc", matched: false }]);
-    expect(regexHighlightSegments("", testRegex("x", "g", "").matches).some((segment) => segment.matched)).toBe(false);
+    expect(regexHighlightTree("abc", [])).toEqual([{ text: "abc", kind: "plain" }]);
+  });
+
+  it("nests capture groups recursively and keeps match-internal plain parts (ticket #21b)", () => {
+    const { matches } = testRegex("((a)(b))c", "g", "abcXabc");
+    const nestedChildren = [
+      {
+        text: "ab",
+        kind: "group",
+        groupIndex: 1,
+        children: [
+          { text: "a", kind: "group", groupIndex: 2 },
+          { text: "b", kind: "group", groupIndex: 3 },
+        ],
+      },
+      { text: "c", kind: "plain" },
+    ];
+    expect(regexHighlightTree("abcXabc", matches)).toEqual([
+      { text: "abc", kind: "match", children: nestedChildren },
+      { text: "X", kind: "plain" },
+      { text: "abc", kind: "match", children: nestedChildren },
+    ]);
+  });
+
+  it("keeps the tree lossless, skips empty matches, and degrades without group ranges (ticket #21b)", () => {
+    const joinNodes = (nodes: RegexHighlightNode[]): string => nodes.map((node) => (node.children ? joinNodes(node.children) : node.text)).join("");
+    const collectGroupIndexes = (nodes: RegexHighlightNode[]): number[] =>
+      nodes.flatMap((node) => (node.kind === "group" ? [node.groupIndex as number, ...collectGroupIndexes(node.children ?? [])] : collectGroupIndexes(node.children ?? [])));
+    const input = "箱a12b3箱🙂箱";
+    const { matches } = testRegex("(\\d+)|(箱)|(🙂)", "g", input);
+    const tree = regexHighlightTree(input, matches);
+    expect(joinNodes(tree)).toBe(input);
+    expect(tree.filter((node) => node.kind === "match").every((node) => node.groupIndex === undefined)).toBe(true);
+    expect(collectGroupIndexes(tree)).toEqual([2, 1, 1, 2, 3, 2]);
+    expect(regexHighlightTree("ab", testRegex("x*", "g", "ab").matches)).toEqual([{ text: "ab", kind: "plain" }]);
+    expect(regexHighlightTree("", testRegex("x", "g", "").matches)).toEqual([]);
+    expect(regexHighlightTree("ab", [{ value: "ab", index: 0, captures: ["ab"], namedCaptures: {}, groupRanges: [] }])).toEqual([{ text: "ab", kind: "match" }]);
+  });
+
+  it("keeps zero-distance nested groups (identical ranges) visible in the tree (ticket #21b)", () => {
+    const { matches } = testRegex("工(具)((箱|包))", "g", "工具箱");
+    expect(matches[0].groupRanges).toEqual([{ index: 1, start: 1, end: 2 }, { index: 2, start: 2, end: 3 }, { index: 3, start: 2, end: 3 }]);
+    expect(regexHighlightTree("工具箱", matches)).toEqual([
+      {
+        text: "工具箱",
+        kind: "match",
+        children: [
+          { text: "工", kind: "plain" },
+          { text: "具", kind: "group", groupIndex: 1 },
+          { text: "箱", kind: "group", groupIndex: 2, children: [{ text: "箱", kind: "group", groupIndex: 3 }] },
+        ],
+      },
+    ]);
   });
 
   it("formats JSON with a configurable indent and keeps compact mode unchanged", () => {
@@ -185,5 +265,95 @@ describe("expanded tool utilities overlap gaps (ticket #19)", () => {
     expect(transformUrlText("a+b", "decode-component")).toBe("a+b");
     expect(transformUrlText("a+b%20c", "decode-uri", true)).toBe("a b c");
     expect(transformUrlText("a+b", "encode-component", true)).toBe("a%2Bb");
+  });
+});
+
+// ticket #21a JSON 语法高亮：对齐本地版 jsonHighlight 五类着色语义（key/str/num/bool/null + plain）
+describe("json highlight tokens (ticket #21a)", () => {
+  it("classifies keys, strings, numbers, booleans and null in formatted JSON output", () => {
+    const tokens = jsonHighlightTokens('{\n  "name": "工具箱",\n  "count": 42,\n  "ok": true,\n  "missing": null\n}');
+    expect(tokens).toEqual([
+      { text: "{\n  ", kind: "plain" },
+      { text: '"name":', kind: "key" },
+      { text: " ", kind: "plain" },
+      { text: '"工具箱"', kind: "str" },
+      { text: ",\n  ", kind: "plain" },
+      { text: '"count":', kind: "key" },
+      { text: " ", kind: "plain" },
+      { text: "42", kind: "num" },
+      { text: ",\n  ", kind: "plain" },
+      { text: '"ok":', kind: "key" },
+      { text: " ", kind: "plain" },
+      { text: "true", kind: "bool" },
+      { text: ",\n  ", kind: "plain" },
+      { text: '"missing":', kind: "key" },
+      { text: " ", kind: "plain" },
+      { text: "null", kind: "null" },
+      { text: "\n}", kind: "plain" },
+    ]);
+  });
+
+  it("keeps escape sequences and non-ASCII keys inside a single token", () => {
+    const tokens = jsonHighlightTokens('{"a":"he said \\"hi\\"\\nnext","工具":"\\u5de5\\u5177"}');
+    expect(tokens).toEqual([
+      { text: "{", kind: "plain" },
+      { text: '"a":', kind: "key" },
+      { text: '"he said \\"hi\\"\\nnext"', kind: "str" },
+      { text: ",", kind: "plain" },
+      { text: '"工具":', kind: "key" },
+      { text: '"\\u5de5\\u5177"', kind: "str" },
+      { text: "}", kind: "plain" },
+    ]);
+  });
+
+  it("splits exponent and negative numbers without losing plain punctuation", () => {
+    expect(jsonHighlightTokens("[1.5e10,-2.3E-4,0.5e+2]")).toEqual([
+      { text: "[", kind: "plain" },
+      { text: "1.5e10", kind: "num" },
+      { text: ",", kind: "plain" },
+      { text: "-2.3E-4", kind: "num" },
+      { text: ",", kind: "plain" },
+      { text: "0.5e+2", kind: "num" },
+      { text: "]", kind: "plain" },
+    ]);
+  });
+
+  it("handles nested structures, keeps tokens lossless and degrades on non-JSON text", () => {
+    const nested = '{"o":{"arr":[1,true,null,"x"],"empty":{}}}';
+    const tokens = jsonHighlightTokens(nested);
+    expect(tokens.map(({ text }) => text).join("")).toBe(nested);
+    expect(tokens.filter(({ kind }) => kind !== "plain")).toEqual([
+      { text: '"o":', kind: "key" },
+      { text: '"arr":', kind: "key" },
+      { text: "1", kind: "num" },
+      { text: "true", kind: "bool" },
+      { text: "null", kind: "null" },
+      { text: '"x"', kind: "str" },
+      { text: '"empty":', kind: "key" },
+    ]);
+    expect(jsonHighlightTokens("not json at all")).toEqual([{ text: "not json at all", kind: "plain" }]);
+  });
+});
+
+// ticket #23 hash 补缺：HMAC（WebCrypto subtle.sign，SHA-1/256/384/512；WebCrypto 无 MD5-HMAC）
+describe("expanded tool utilities HMAC (ticket #23)", () => {
+  it("reproduces RFC 4231 test vectors for HMAC-SHA-1/256", async () => {
+    const blockKey = String.fromCharCode(0x0b).repeat(20);
+    expect(await hmacHex("SHA-256", blockKey, "Hi There")).toBe("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7");
+    expect(await hmacHex("SHA-256", "Jefe", "what do ya want for nothing?")).toBe("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    expect(await hmacHex("SHA-1", "Jefe", "what do ya want for nothing?")).toBe("effcdf6ae5eb2fa2d27416d5f184df9c259a7c79");
+  });
+
+  it("matches node:crypto HMAC for all supported algorithms with UTF-8 key and message", async () => {
+    const { createHmac } = await import("node:crypto");
+    const key = "s3cret-密钥";
+    const message = "工具箱 · browser-local";
+    for (const algorithm of ["SHA-1", "SHA-256", "SHA-384", "SHA-512"] as const) {
+      expect(await hmacHex(algorithm, key, message)).toBe(createHmac(algorithm.toLowerCase(), key).update(message, "utf8").digest("hex"));
+    }
+  });
+
+  it("rejects an empty HMAC key per the WebCrypto spec", async () => {
+    await expect(hmacHex("SHA-256", "", "message")).rejects.toThrow();
   });
 });

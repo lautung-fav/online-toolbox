@@ -603,7 +603,7 @@ export const expandedToolSeeds = [
   {
     slug: "hash",
     title: "Hash",
-    description: "MD5/SHA · HMAC · 文件校验",
+    description: "MD5/SHA · HMAC · 本地即时",
     categoryId: "dev",
     iconEmoji: "#️⃣",
     keywords: ["hash","Hash"],
@@ -1203,7 +1203,7 @@ export const expandedToolSeeds = [
   {
     slug: "unit",
     title: "单位换算",
-    description: "20+类 · 长度/压力/功率/密度等",
+    description: "长度 · SI 词头换算",
     categoryId: "life",
     iconEmoji: "📐",
     keywords: ["unit","单位换算"],
