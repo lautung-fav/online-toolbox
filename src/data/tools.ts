@@ -60,7 +60,7 @@ const extraLocalExecutors = new Set(["hex-viewer", "hex-frame", "yaml-csv-xml", 
 
 const cssExecutors = new Set(["css-gradient", "css-shadow", "css-bezier", "css-radius", "css-clip-path", "css-flexbox"]);
 const financeExecutors = new Set(["calculator", "unit", "age-calc", "numcn", "compound", "mortgage", "car-loan", "consumer-loan", "loan-rate", "fire-calc", "discount", "final-price", "aa-split", "vat-split", "margin-calc", "roi-calc", "job-worth", "floor-material-calc", "tile-material-calc", "paint-material-calc", "wallpaper-calc", "shoe-size", "clothing-size"]);
-const eeExecutors = new Set(["ohms-law", "voltage-divider", "led-resistor", "resistor-color-code", "e-series"]);
+const eeExecutors = new Set(["ohms-law", "voltage-divider", "led-resistor", "resistor-color-code", "e-series", "energy-storage", "rc-time-constant", "reactance-resonance"]);
 
 function executorFor(slug: string): ToolExecutorId {
   if (implementedExecutors[slug]) return implementedExecutors[slug];

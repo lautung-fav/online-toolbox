@@ -5,23 +5,39 @@ import {
   DIGIT_COLORS,
   formatPercent,
   formatSI,
+  RC_TAU_TABLE,
   solveDivider,
+  solveEnergy,
   solveEseries,
   solveLed,
   solveOhm,
+  solveRc,
+  solveReactance,
   solveResistorForward,
   solveResistorReverse,
   type BandColor,
   type BandSegment,
   type DividerInputs,
   type DividerMode,
+  type EnergyInputs,
   type LedInputs,
   type OhmInputs,
+  type RcInputs,
+  type ReactanceInputs,
   type ResistorForwardInputs,
 } from "@/lib/ee-utils";
 import { CopyButton, ToolError, ToolLabel } from "./shared";
 
-export const EE_TOOL_IDS = ["ohms-law", "voltage-divider", "led-resistor", "resistor-color-code", "e-series"] as const;
+export const EE_TOOL_IDS = [
+  "ohms-law",
+  "voltage-divider",
+  "led-resistor",
+  "resistor-color-code",
+  "e-series",
+  "energy-storage",
+  "rc-time-constant",
+  "reactance-resonance",
+] as const;
 
 export function EETools({ toolId }: { toolId: string }) {
   if (toolId === "ohms-law") return <OhmsLawTool />;
@@ -29,6 +45,9 @@ export function EETools({ toolId }: { toolId: string }) {
   if (toolId === "led-resistor") return <LedResistorTool />;
   if (toolId === "resistor-color-code") return <ResistorColorCodeTool />;
   if (toolId === "e-series") return <ESeriesTool />;
+  if (toolId === "energy-storage") return <EnergyStorageTool />;
+  if (toolId === "rc-time-constant") return <RcTimeConstantTool />;
+  if (toolId === "reactance-resonance") return <ReactanceResonanceTool />;
   return null;
 }
 
@@ -667,6 +686,201 @@ function ESeriesTool() {
             </div>
           </>
         )}
+        <div className="tool-actions"><CopyButton text={copyText} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- 电容/电感储能 ----------
+
+function EnergyStorageTool() {
+  const [values, setValues] = useState<EnergyInputs>({ c: "100u", v: "5", l: "1m", i: "1" });
+  const result = useMemo(() => solveEnergy(values), [values]);
+  const copyText = useMemo(() => {
+    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
+    for (const note of result.notes) lines.push(note.text);
+    return lines.join("\n");
+  }, [result]);
+  const fields: { key: keyof EnergyInputs; id: string; label: string; placeholder: string }[] = [
+    { key: "c", id: "en-c", label: "电容 C（F）", placeholder: "如 100u" },
+    { key: "v", id: "en-v", label: "电容电压 V（V）", placeholder: "如 5 / 3V3" },
+    { key: "l", id: "en-l", label: "电感 L（H）", placeholder: "如 1m" },
+    { key: "i", id: "en-i", label: "电感电流 I（A）", placeholder: "如 1 / 500m" },
+  ];
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <div className="field-grid">
+          {fields.map((field) => (
+            <div key={field.key}>
+              <ToolLabel htmlFor={field.id}>{field.label}</ToolLabel>
+              <input
+                className="tool-input"
+                id={field.id}
+                inputMode="decimal"
+                onChange={(event) => setValues((current) => ({ ...current, [field.key]: event.target.value }))}
+                placeholder={field.placeholder}
+                value={values[field.key]}
+              />
+            </div>
+          ))}
+        </div>
+        <p>E = ½CV² · Q = CV · E = ½LI²。电容与电感两组独立计算，可只填其中一组（适合估算掉电保持、浪涌与续流能量）。支持 100u、4k7、10m 等工程写法，输入即时计算，全部在浏览器内完成。</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>计算结果</ToolLabel>
+        {result.rows.length ? (
+          <div className="match-list">
+            {result.rows.map((row) => (
+              <div className="match-item" key={row.label}>
+                <strong>{row.label}</strong>
+                <span> · {row.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="result-box muted">输入 C 与 V，或 L 与 I 后，结果会显示在这里。</div>
+        )}
+        {result.notes.map((note) => note.warn
+          ? <ToolError key={note.text}>{note.text}</ToolError>
+          : <p key={note.text}>{note.text}</p>)}
+        <div className="tool-actions"><CopyButton text={copyText} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- RC 电路 ----------
+
+function RcTimeConstantTool() {
+  const [values, setValues] = useState<RcInputs>({ r: "10k", c: "100n" });
+  const result = useMemo(() => solveRc(values), [values]);
+  const copyText = useMemo(() => {
+    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
+    if (result.rows.length) {
+      lines.push(`充电 1τ–5τ：${RC_TAU_TABLE.charge.join(" / ")}`);
+      lines.push(`放电 1τ–5τ：${RC_TAU_TABLE.discharge.join(" / ")}`);
+    }
+    return lines.join("\n");
+  }, [result]);
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <ToolLabel htmlFor="rc-r">电阻 R（Ω）</ToolLabel>
+        <input
+          className="tool-input"
+          id="rc-r"
+          inputMode="decimal"
+          onChange={(event) => setValues((current) => ({ ...current, r: event.target.value }))}
+          placeholder="如 10k"
+          value={values.r}
+        />
+        <ToolLabel htmlFor="rc-c">电容 C（F）</ToolLabel>
+        <input
+          className="tool-input"
+          id="rc-c"
+          inputMode="decimal"
+          onChange={(event) => setValues((current) => ({ ...current, c: event.target.value }))}
+          placeholder="如 100n"
+          value={values.c}
+        />
+        <p>τ = RC · fc = 1/(2πRC)。充到 90% / 放到 10% 所需时间为 τ·ln10；常用于定时与滤波设计。支持 10k、100n 等工程写法，输入即时计算，全部在浏览器内完成。</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>计算结果</ToolLabel>
+        {result.rows.length ? (
+          <div className="match-list">
+            {result.rows.map((row) => (
+              <div className="match-item" key={row.label}>
+                <strong>{row.label}</strong>
+                <span> · {row.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="result-box muted">输入 R 与 C 后，结果会显示在这里。</div>
+        )}
+        {result.notes.map((note) => note.warn
+          ? <ToolError key={note.text}>{note.text}</ToolError>
+          : <p key={note.text}>{note.text}</p>)}
+        <ToolLabel>1τ–5τ 充放电节点</ToolLabel>
+        <div className="resource-table-wrap">
+          <table className="resource-table">
+            <thead>
+              <tr><th>t</th>{RC_TAU_TABLE.charge.map((_, index) => <th key={index}>{index + 1}τ</th>)}</tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>充电至</td>
+                {RC_TAU_TABLE.charge.map((cell, index) => <td key={index}>{cell}</td>)}
+              </tr>
+              <tr>
+                <td>放电至</td>
+                {RC_TAU_TABLE.discharge.map((cell, index) => <td key={index}>{cell}</td>)}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div className="tool-actions"><CopyButton text={copyText} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- 阻抗/谐振 ----------
+
+function ReactanceResonanceTool() {
+  const [values, setValues] = useState<ReactanceInputs>({ f: "1k", c: "100n", l: "10m", r: "100" });
+  const result = useMemo(() => solveReactance(values), [values]);
+  const copyText = useMemo(() => {
+    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
+    for (const note of result.notes) lines.push(note.text);
+    return lines.join("\n");
+  }, [result]);
+  const fields: { key: keyof ReactanceInputs; id: string; label: string; placeholder: string }[] = [
+    { key: "f", id: "rx-f", label: "频率 f（Hz）", placeholder: "如 1k" },
+    { key: "c", id: "rx-c", label: "电容 C（F）", placeholder: "如 100n（可留空）" },
+    { key: "l", id: "rx-l", label: "电感 L（H）", placeholder: "如 10m（可留空）" },
+    { key: "r", id: "rx-r", label: "串联电阻 R（Ω）", placeholder: "如 100（可留空）" },
+  ];
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <div className="field-grid">
+          {fields.map((field) => (
+            <div key={field.key}>
+              <ToolLabel htmlFor={field.id}>{field.label}</ToolLabel>
+              <input
+                className="tool-input"
+                id={field.id}
+                inputMode="decimal"
+                onChange={(event) => setValues((current) => ({ ...current, [field.key]: event.target.value }))}
+                placeholder={field.placeholder}
+                value={values[field.key]}
+              />
+            </div>
+          ))}
+        </div>
+        <p>Xc = 1/(2πfC) · XL = 2πfL。C / L / R 均可留空按语义计算：C 与 L 同时给出时输出谐振频率与总阻抗，R 给出时输出阻抗角与品质因数。支持 1k、100n、10m 等工程写法，输入即时计算。</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>计算结果</ToolLabel>
+        {result.rows.length ? (
+          <div className="match-list">
+            {result.rows.map((row) => (
+              <div className="match-item" key={row.label}>
+                <strong>{row.label}</strong>
+                <span> · {row.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="result-box muted">输入频率与 C / L 后，结果会显示在这里。</div>
+        )}
+        {result.notes.map((note) => note.warn
+          ? <ToolError key={note.text}>{note.text}</ToolError>
+          : <p key={note.text}>{note.text}</p>)}
         <div className="tool-actions"><CopyButton text={copyText} /></div>
       </div>
     </div>

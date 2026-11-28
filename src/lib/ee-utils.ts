@@ -685,3 +685,132 @@ export function solveEseries(value: string, n: number): EseriesResult {
 
   return { rows, notes, seriesPairs, parallelPairs };
 }
+
+// ---------- 电容/电感储能（对齐本地 toolEnergy，app.js:450-464） ----------
+
+export interface EnergyInputs {
+  c: string;
+  v: string;
+  l: string;
+  i: string;
+}
+
+export interface EnergyResult {
+  rows: ToolRow[];
+  notes: ToolNote[];
+}
+
+/**
+ * 储能：电容 ½CV² 与电荷 Q = CV，电感 ½LI²，两组独立计算、可各自留空。
+ * 语义对齐本地版 toolEnergy（app.js:450-464）。
+ */
+export function solveEnergy(inputs: EnergyInputs): EnergyResult {
+  const c = parseSI(inputs.c);
+  const v = parseSI(inputs.v);
+  const l = parseSI(inputs.l);
+  const i = parseSI(inputs.i);
+
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+  if (Number.isFinite(c) && Number.isFinite(v) && c > 0) {
+    rows.push({ label: "电容储能 ½CV²", value: formatSI(0.5 * c * v * v, "J", 4) });
+    rows.push({ label: "电容电荷 Q = CV", value: formatSI(c * v, "C", 4) });
+  }
+  if (Number.isFinite(l) && Number.isFinite(i) && l > 0) {
+    rows.push({ label: "电感储能 ½LI²", value: formatSI(0.5 * l * i * i, "J", 4) });
+  }
+  if (!rows.length) notes.push({ text: "请输入 C 与 V，或 L 与 I。", warn: false });
+  return { rows, notes };
+}
+
+// ---------- RC 电路（对齐本地 toolRc，app.js:466-489） ----------
+
+export interface RcInputs {
+  r: string;
+  c: string;
+}
+
+export interface RcResult {
+  rows: ToolRow[];
+  notes: ToolNote[];
+}
+
+/** 1τ–5τ 充放电百分比表（本地版固定文案，不做计算派生）。 */
+export const RC_TAU_TABLE: Readonly<{ charge: readonly string[]; discharge: readonly string[] }> = {
+  charge: ["63.2%", "86.5%", "95.0%", "98.2%", "99.3%"],
+  discharge: ["36.8%", "13.5%", "5.0%", "1.8%", "0.7%"],
+};
+
+/**
+ * RC 电路：τ = RC、fc = 1/(2πRC)、充到 90%/放到 10% 时间 = τ·ln10。
+ * 语义对齐本地版 toolRc（app.js:466-489）。
+ */
+export function solveRc(inputs: RcInputs): RcResult {
+  const r = parseSI(inputs.r);
+  const c = parseSI(inputs.c);
+
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+  if (Number.isFinite(r) && Number.isFinite(c) && r > 0 && c > 0) {
+    const tau = r * c;
+    rows.push({ label: "时间常数 τ", value: formatSI(tau, "s", 4) });
+    rows.push({ label: "截止频率 fc", value: formatSI(1 / (2 * Math.PI * tau), "Hz", 4) });
+    rows.push({ label: "充到 90% / 放到 10% 所需时间", value: formatSI(tau * Math.LN10, "s", 4) });
+    return { rows, notes };
+  }
+  notes.push({ text: "请输入 R 与 C（如 10k、100n）。", warn: false });
+  return { rows, notes };
+}
+
+// ---------- 阻抗/谐振（对齐本地 toolReactance，app.js:491-520） ----------
+
+export interface ReactanceInputs {
+  f: string;
+  c: string;
+  l: string;
+  r: string;
+}
+
+export interface ReactanceResult {
+  rows: ToolRow[];
+  notes: ToolNote[];
+}
+
+/**
+ * 阻抗/谐振：|Xc| = 1/(2πfC)、|XL| = 2πfL；C 与 L 同时给出时输出
+ * 谐振频率 1/(2π√(LC))、串联总阻抗 hypot(r, XL−Xc)、阻抗角与品质因数（r > 0 时）。
+ * 语义对齐本地版 toolReactance（app.js:491-520）。
+ */
+export function solveReactance(inputs: ReactanceInputs): ReactanceResult {
+  const f = parseSI(inputs.f);
+  const c = parseSI(inputs.c);
+  const l = parseSI(inputs.l);
+  const r = parseSI(inputs.r);
+
+  const xc = Number.isFinite(f) && Number.isFinite(c) && f > 0 && c > 0 ? 1 / (2 * Math.PI * f * c) : Number.NaN;
+  const xl = Number.isFinite(f) && Number.isFinite(l) && f > 0 && l > 0 ? 2 * Math.PI * f * l : Number.NaN;
+
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+  if (Number.isFinite(xc)) rows.push({ label: "容抗 |Xc|", value: formatSI(xc, "Ω", 4) });
+  if (Number.isFinite(xl)) rows.push({ label: "感抗 |XL|", value: formatSI(xl, "Ω", 4) });
+  if (Number.isFinite(xc) && Number.isFinite(xl)) {
+    rows.push({ label: "谐振频率 f0", value: formatSI(1 / (2 * Math.PI * Math.sqrt(l * c)), "Hz", 4) });
+    const x = xl - xc;
+    if (Number.isFinite(r) && r > 0) {
+      rows.push({ label: "串联总阻抗 |Z|", value: formatSI(Math.hypot(r, x), "Ω", 4) });
+      rows.push({ label: "阻抗角 φ", value: `${(Math.atan2(x, r) * 180 / Math.PI).toFixed(1)}°` });
+      rows.push({ label: "品质因数 Q", value: (Math.abs(x) / r).toFixed(2) });
+    }
+    notes.push({
+      text: x < 0
+        ? "当前频率下电路呈容性（Xc > XL）。"
+        : x > 0
+          ? "当前频率下电路呈感性（XL > Xc）。"
+          : "当前频率恰为谐振点（XL = Xc）。",
+      warn: false,
+    });
+  }
+  if (!rows.length) notes.push({ text: "请输入频率 f，以及 C / L（可再加串联 R）。", warn: false });
+  return { rows, notes };
+}
