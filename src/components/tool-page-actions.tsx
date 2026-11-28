@@ -1,16 +1,14 @@
 "use client";
 
 import { Moon, Star, Sun } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTheme } from "./theme-provider";
 
 const favoritesStorageKey = "toolbox:favorites:v2";
 
-// One usage event per tool page load, shared across Strict Mode re-runs.
-const reportedSlugs = new Set<string>();
-
 export function ToolPageActions({ toolId, toolTitle }: { toolId: string; toolTitle: string }) {
   const [favorite, setFavorite] = useState(false);
+  const reportedSlugRef = useRef<string | null>(null);
   const { darkMode, toggleTheme } = useTheme();
 
   useEffect(() => {
@@ -29,11 +27,13 @@ export function ToolPageActions({ toolId, toolTitle }: { toolId: string; toolTit
   }, [toolId]);
 
   // Popular-tools usage event: slug only, no user input (see docs/adr/0002).
-  // Silently disabled when NEXT_PUBLIC_STATS_URL is not configured.
+  // The instance-level guard dedupes Strict Mode's double effect run while
+  // still counting every real mount. Silently disabled when
+  // NEXT_PUBLIC_STATS_URL is not configured.
   useEffect(() => {
     const statsUrl = process.env.NEXT_PUBLIC_STATS_URL;
-    if (!statsUrl || reportedSlugs.has(toolId)) return;
-    reportedSlugs.add(toolId);
+    if (!statsUrl || reportedSlugRef.current === toolId) return;
+    reportedSlugRef.current = toolId;
     try {
       const payload = JSON.stringify({ slug: toolId });
       if (typeof navigator.sendBeacon === "function") {

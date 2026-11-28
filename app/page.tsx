@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { HomeClient } from "@/components/home-client";
+import { POPULARITY_TOP_LIMIT, POPULARITY_WINDOW_DAYS } from "@/lib/popular-tools";
 import type { PopularityIndex } from "@/lib/popular-tools";
 
 export const metadata: Metadata = {
@@ -19,7 +20,7 @@ async function fetchPopularity(): Promise<PopularityIndex | null> {
   const statsUrl = process.env.NEXT_PUBLIC_STATS_URL;
   if (!statsUrl) return null;
   try {
-    const response = await fetch(`${statsUrl}/top?days=30&limit=250`, { next: { revalidate: REVALIDATE_SECONDS } });
+    const response = await fetch(`${statsUrl}/top?days=${POPULARITY_WINDOW_DAYS}&limit=${POPULARITY_TOP_LIMIT}`, { next: { revalidate: REVALIDATE_SECONDS } });
     if (!response.ok) return null;
     const data = (await response.json()) as TopResponse;
     if (!Array.isArray(data.top)) return null;

@@ -4,8 +4,9 @@
 
 ## 接口
 
-- `POST /events`：body `{"slug":"…"}`；校验 slug 形状、锁定 `ALLOWED_ORIGIN`、同 IP+slug 每分钟 1 次；成功 204。
+- `POST /events`：body `{"slug":"…"}`；必须携带与 `ALLOWED_ORIGIN` 一致的 `Origin` 头（浏览器自动带，非浏览器客户端会被 403）；校验 slug 形状；同 IP+slug 每分钟至多 1 次（KV 短期 key，最终一致、尽力而为，不保证严格精确）；成功 204。
 - `GET /top?days=30&limit=100`：`{ windowDays, generatedAt, top: [{ slug, count }] }`，`Cache-Control: public, max-age=300`。
+- `GET /`：健康检查。
 - scheduled cron：每日清理 90 天前的事件流水。
 
 ## 首次部署
@@ -26,6 +27,6 @@ npx wrangler deploy
 
 ```bash
 npx wrangler dev    # D1/KV 用本地模拟
-curl -X POST http://127.0.0.1:8787/events -H 'Content-Type: text/plain' -d '{"slug":"json"}'
+curl -X POST http://127.0.0.1:8787/events -H 'Origin: https://online-toolbox-rosy.vercel.app' -H 'Content-Type: text/plain' -d '{"slug":"json"}'
 curl 'http://127.0.0.1:8787/top?days=30'
 ```
