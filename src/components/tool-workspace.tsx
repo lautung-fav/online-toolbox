@@ -20,6 +20,7 @@ import { ExtraFinanceTools } from "./tools/extra-finance-tools";
 import { ExtraAudioTools } from "./tools/extra-audio-tools";
 import { ExtraLifeLightTools } from "./tools/extra-life-light-tools";
 import { ExtraLocalTools } from "./tools/extra-local-tools";
+import { EE_TOOL_IDS, EETools } from "./tools/ee-tools";
 import { ToolSurface } from "./tools/shared";
 
 const cssToolIds = new Set(["css-gradient", "css-shadow", "css-bezier", "css-radius", "css-clip-path", "css-flexbox"]);
@@ -36,6 +37,7 @@ const extraLifeLightToolIds = new Set(["todo", "phone-location", "district", "pa
 const extraLocalToolIds = new Set(["hex-viewer", "hex-frame", "yaml-csv-xml", "har-viewer", "bson-format", "protobuf-decoder", "jwt-sign", "jwt-verify", "totp", "relative-calc", "purine", "dead-pixel", "sticky-board", "whiteboard", "photo-collage", "pay-qr-merge", "id-photo", "file-rename", "svg-edit", "mermaid", "markmap", "latex-math", "resume", "comic-pack", "vocab-test", "coca-rank", "coca-text", "coca-list"]);
 const expandedTextToolIds = new Set<string>(EXPANDED_TOOL_IDS);
 expandedTextToolIds.add("json");
+const eeToolIds = new Set<string>(EE_TOOL_IDS);
 
 export function ToolWorkspace({ executor, title, description, toolId, category }: { executor: ToolExecutorId; title: string; description: string; toolId: string; category: string }) {
   let content: React.ReactNode = <CatalogFallback category={category} title={title} />;
@@ -52,6 +54,7 @@ export function ToolWorkspace({ executor, title, description, toolId, category }
   else if (expandedTextToolIds.has(toolId)) content = <ExpandedTextTools toolId={toolId} />;
   else if (cssToolIds.has(toolId)) content = <CssTools toolId={toolId as Parameters<typeof CssTools>[0]["toolId"]} />;
   else if (financeToolIds.has(toolId)) content = <FinanceTools toolId={toolId} />;
+  else if (eeToolIds.has(toolId)) content = <EETools toolId={toolId} />;
   else {
     switch (executor) {
       case "json-formatter":
