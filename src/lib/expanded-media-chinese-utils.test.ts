@@ -98,4 +98,13 @@ describe("expanded media, Chinese, and puzzle utilities", () => {
     expect(hanziToPinyin("龘").unsupported).toEqual(["龘"]);
     expect(HANZI_PINYIN_SCOPE).toContain("不联网");
   });
+
+  it("matches ASCII table queries that carry an 0x hex prefix (ticket #19)", () => {
+    const withPrefix = searchAsciiTable("0x41", false);
+    expect(withPrefix).toHaveLength(1);
+    expect(withPrefix[0]).toMatchObject({ code: 65, character: "A" });
+    expect(searchAsciiTable("0X41", false)[0]).toMatchObject({ code: 65 });
+    expect(searchAsciiTable("41", false).length).toBeGreaterThan(1);
+    expect(searchAsciiTable("LF", false)[0]).toMatchObject({ code: 10 });
+  });
 });
