@@ -2,21 +2,33 @@
 
 import { useMemo, useState } from "react";
 import {
+  DIGIT_COLORS,
   formatPercent,
   formatSI,
   solveDivider,
+  solveEseries,
+  solveLed,
   solveOhm,
+  solveResistorForward,
+  solveResistorReverse,
+  type BandColor,
+  type BandSegment,
   type DividerInputs,
   type DividerMode,
+  type LedInputs,
   type OhmInputs,
+  type ResistorForwardInputs,
 } from "@/lib/ee-utils";
 import { CopyButton, ToolError, ToolLabel } from "./shared";
 
-export const EE_TOOL_IDS = ["ohms-law", "voltage-divider"] as const;
+export const EE_TOOL_IDS = ["ohms-law", "voltage-divider", "led-resistor", "resistor-color-code", "e-series"] as const;
 
 export function EETools({ toolId }: { toolId: string }) {
   if (toolId === "ohms-law") return <OhmsLawTool />;
   if (toolId === "voltage-divider") return <VoltageDividerTool />;
+  if (toolId === "led-resistor") return <LedResistorTool />;
+  if (toolId === "resistor-color-code") return <ResistorColorCodeTool />;
+  if (toolId === "e-series") return <ESeriesTool />;
   return null;
 }
 
@@ -162,6 +174,491 @@ function VoltageDividerTool() {
                       <td>{formatSI(pair.r1, "Ω")}</td>
                       <td>{formatSI(pair.r2, "Ω")}</td>
                       <td>{formatPercent(pair.ratio)}</td>
+                      <td>{formatPercent(pair.error)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        <div className="tool-actions"><CopyButton text={copyText} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- LED 限流电阻 ----------
+
+// 与本地 led.html 相同的下拉（两枚 3.2 选项同值不同色，key 用 label 区分）。
+const ledVfOptions: readonly { value: string; label: string }[] = [
+  { value: "1.2", label: "红外 ≈1.2 V" },
+  { value: "1.8", label: "红色 ≈1.8 V" },
+  { value: "2.0", label: "黄/橙 ≈2.0 V" },
+  { value: "2.1", label: "绿色 ≈2.1 V" },
+  { value: "3.2", label: "蓝色 ≈3.2 V" },
+  { value: "3.2", label: "白色 ≈3.2 V" },
+  { value: "custom", label: "自定义…" },
+];
+
+function LedResistorTool() {
+  const [vs, setVs] = useState("5");
+  const [vfPreset, setVfPreset] = useState("2.0");
+  const [vfCustom, setVfCustom] = useState("2.5");
+  const [count, setCount] = useState("1");
+  const [current, setCurrent] = useState("20m");
+  const inputs: LedInputs = useMemo(
+    () => ({ vs, vfPreset, vfCustom, count, current }),
+    [vs, vfPreset, vfCustom, count, current],
+  );
+  const result = useMemo(() => solveLed(inputs), [inputs]);
+  const copyText = useMemo(() => {
+    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
+    for (const note of result.notes) lines.push(note.text);
+    return lines.join("\n");
+  }, [result]);
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <ToolLabel htmlFor="led-vs">电源电压 Vs（V）</ToolLabel>
+        <input
+          className="tool-input"
+          id="led-vs"
+          inputMode="decimal"
+          onChange={(event) => setVs(event.target.value)}
+          placeholder="如 5 / 3V3"
+          value={vs}
+        />
+        <ToolLabel htmlFor="led-vf">LED 正向压降 Vf</ToolLabel>
+        <select
+          className="tool-select"
+          id="led-vf"
+          onChange={(event) => setVfPreset(event.target.value)}
+          value={vfPreset}
+        >
+          {ledVfOptions.map((option) => <option key={option.label} value={option.value}>{option.label}</option>)}
+        </select>
+        {vfPreset === "custom" && (
+          <>
+            <ToolLabel htmlFor="led-vfc">自定义 Vf（V）</ToolLabel>
+            <input
+              className="tool-input"
+              id="led-vfc"
+              inputMode="decimal"
+              onChange={(event) => setVfCustom(event.target.value)}
+              value={vfCustom}
+            />
+          </>
+        )}
+        <ToolLabel htmlFor="led-n">串联数量 N</ToolLabel>
+        <input
+          className="tool-input"
+          id="led-n"
+          min={1}
+          onChange={(event) => setCount(event.target.value)}
+          step={1}
+          type="number"
+          value={count}
+        />
+        <ToolLabel htmlFor="led-if">工作电流 If（A）</ToolLabel>
+        <input
+          className="tool-input"
+          id="led-if"
+          inputMode="decimal"
+          onChange={(event) => setCurrent(event.target.value)}
+          placeholder="如 20m"
+          value={current}
+        />
+        <p>R = (Vs − N·Vf) / If。推荐不小于精确值的最接近 E24 标称阻值（保证电流不超标）；支持 20m、3V3 等工程写法，输入即时计算。</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>计算结果</ToolLabel>
+        {result.rows.length ? (
+          <div className="match-list">
+            {result.rows.map((row) => (
+              <div className="match-item" key={row.label}>
+                <strong>{row.label}</strong>
+                <span> · {row.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="result-box muted">输入电源电压、Vf 与工作电流后，结果会显示在这里。</div>
+        )}
+        {result.notes.map((note) => note.warn
+          ? <ToolError key={note.text}>{note.text}</ToolError>
+          : <p key={note.text}>{note.text}</p>)}
+        <div className="tool-actions"><CopyButton text={copyText} /></div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- 色环电阻（双向） ----------
+
+const resistorBandCountOptions = [
+  { value: "4", label: "4 环" },
+  { value: "5", label: "5 环" },
+  { value: "6", label: "6 环" },
+];
+
+const digitOptions: readonly { value: string; label: string }[] = DIGIT_COLORS.map((color, digit) => ({
+  value: String(digit),
+  label: `${digit} — ${color.label}`,
+}));
+
+const multOptions: readonly { value: string; label: string }[] = [
+  { value: "-2", label: "银 ×0.01" },
+  { value: "-1", label: "金 ×0.1" },
+  { value: "0", label: "黑 ×1" },
+  { value: "1", label: "棕 ×10" },
+  { value: "2", label: "红 ×100" },
+  { value: "3", label: "橙 ×1k" },
+  { value: "4", label: "黄 ×10k" },
+  { value: "5", label: "绿 ×100k" },
+  { value: "6", label: "蓝 ×1M" },
+  { value: "7", label: "紫 ×10M" },
+  { value: "8", label: "灰 ×100M" },
+  { value: "9", label: "白 ×1G" },
+];
+
+const toleranceOptions: readonly { value: string; label: string }[] = [
+  { value: "0.5", label: "绿 ±0.5%" },
+  { value: "0.25", label: "蓝 ±0.25%" },
+  { value: "0.1", label: "紫 ±0.1%" },
+  { value: "0.05", label: "灰 ±0.05%" },
+  { value: "1", label: "棕 ±1%" },
+  { value: "2", label: "红 ±2%" },
+  { value: "5", label: "金 ±5%" },
+  { value: "10", label: "银 ±10%" },
+  { value: "20", label: "无色 ±20%" },
+];
+
+const tcOptions: readonly { value: string; label: string }[] = [
+  { value: "100", label: "棕 100 ppm/K" },
+  { value: "50", label: "红 50 ppm/K" },
+  { value: "15", label: "橙 15 ppm/K" },
+  { value: "25", label: "黄 25 ppm/K" },
+  { value: "10", label: "蓝 10 ppm/K" },
+  { value: "5", label: "紫 5 ppm/K" },
+];
+
+function BandStrip({ bands }: { bands: BandSegment[] }) {
+  return (
+    <div aria-label="色环示意" style={{ alignItems: "center", display: "flex", gap: 8, margin: "2px 0 6px" }}>
+      <div style={{ background: "var(--line-strong)", flex: 1, height: 2 }} />
+      <div
+        style={{
+          alignItems: "center",
+          background: "var(--surface-subtle)",
+          border: "1px solid var(--line-strong)",
+          borderRadius: 14,
+          display: "flex",
+          gap: 4,
+          padding: "11px 12px",
+        }}
+      >
+        {bands.map((band, index) => (
+          <div
+            key={index}
+            style={{
+              background: band.color?.hex ?? "transparent",
+              border: band.color ? "none" : "1px dashed var(--line-strong)",
+              borderRadius: 2,
+              boxShadow: band.color ? "inset 0 0 0 1px rgba(0,0,0,0.14)" : "none",
+              height: 24,
+              marginLeft: band.gapBefore ? 8 : 0,
+              width: 12,
+            }}
+            title={band.color?.label ?? "无色"}
+          />
+        ))}
+      </div>
+      <div style={{ background: "var(--line-strong)", flex: 1, height: 2 }} />
+    </div>
+  );
+}
+
+function BandChip({ color, text }: { color: BandColor | null; text: string }) {
+  return (
+    <span
+      style={{
+        alignItems: "center",
+        background: "var(--surface-subtle)",
+        border: "1px solid var(--line)",
+        borderRadius: 999,
+        display: "inline-flex",
+        fontSize: 13,
+        gap: 6,
+        padding: "3px 10px",
+      }}
+    >
+      <span
+        style={{
+          background: color?.hex ?? "transparent",
+          border: color ? "none" : "1px dashed var(--text-muted)",
+          borderRadius: 3,
+          boxShadow: color ? "inset 0 0 0 1px rgba(0,0,0,0.14)" : "none",
+          display: "inline-block",
+          height: 12,
+          width: 12,
+        }}
+      />
+      {text}
+    </span>
+  );
+}
+
+function ResistorColorCodeTool() {
+  const [forward, setForward] = useState<ResistorForwardInputs>({
+    bandCount: "4", d1: "4", d2: "7", d3: "0", multExp: "2", tol: "5", tc: "100",
+  });
+  const [revValue, setRevValue] = useState("4.7k");
+  const [revBands, setRevBands] = useState("4");
+  const [revTol, setRevTol] = useState("5");
+
+  const forwardResult = useMemo(() => solveResistorForward(forward), [forward]);
+  const reverseResult = useMemo(() => solveResistorReverse(revValue, revBands, revTol), [revValue, revBands, revTol]);
+
+  const forwardCopy = useMemo(() => {
+    const lines = forwardResult.rows.map((row) => `${row.label}：${row.value}`);
+    for (const note of forwardResult.notes) lines.push(note.text);
+    return lines.join("\n");
+  }, [forwardResult]);
+
+  const bandCount = Number.parseInt(forward.bandCount, 10);
+  const digitSelect = (key: "d1" | "d2" | "d3", id: string, label: string) => (
+    <div key={key}>
+      <ToolLabel htmlFor={id}>{label}</ToolLabel>
+      <select
+        className="tool-select"
+        id={id}
+        onChange={(event) => setForward((current) => ({ ...current, [key]: event.target.value }))}
+        value={forward[key]}
+      >
+        {digitOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+      </select>
+    </div>
+  );
+
+  return (
+    <>
+      <div className="tool-workspace-grid">
+        <div className="tool-panel">
+          <ToolLabel>正向：色环 → 阻值</ToolLabel>
+          <ToolLabel htmlFor="res-bands">环数</ToolLabel>
+          <select
+            className="tool-select"
+            id="res-bands"
+            onChange={(event) => setForward((current) => ({ ...current, bandCount: event.target.value }))}
+            value={forward.bandCount}
+          >
+            {resistorBandCountOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+          {digitSelect("d1", "res-b1", "第 1 位数字")}
+          {digitSelect("d2", "res-b2", "第 2 位数字")}
+          {bandCount >= 5 && digitSelect("d3", "res-b3", "第 3 位数字")}
+          <ToolLabel htmlFor="res-mult">倍率</ToolLabel>
+          <select
+            className="tool-select"
+            id="res-mult"
+            onChange={(event) => setForward((current) => ({ ...current, multExp: event.target.value }))}
+            value={forward.multExp}
+          >
+            {multOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+          <ToolLabel htmlFor="res-tol">公差</ToolLabel>
+          <select
+            className="tool-select"
+            id="res-tol"
+            onChange={(event) => setForward((current) => ({ ...current, tol: event.target.value }))}
+            value={forward.tol}
+          >
+            {toleranceOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+          {bandCount === 6 && (
+            <>
+              <ToolLabel htmlFor="res-tc">温度系数（第 6 环）</ToolLabel>
+              <select
+                className="tool-select"
+                id="res-tc"
+                onChange={(event) => setForward((current) => ({ ...current, tc: event.target.value }))}
+                value={forward.tc}
+              >
+                {tcOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+              </select>
+            </>
+          )}
+          <p>4 / 5 / 6 环双向换算：选色环得到阻值、公差与温度系数，输入即时计算。</p>
+        </div>
+        <div className="tool-panel">
+          <ToolLabel>阻值结果</ToolLabel>
+          {forwardResult.rows.length ? (
+            <div className="match-list">
+              {forwardResult.rows.map((row) => (
+                <div className="match-item" key={row.label}>
+                  <strong>{row.label}</strong>
+                  <span> · {row.value}</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="result-box muted">选择色环后，结果会显示在这里。</div>
+          )}
+          <BandStrip bands={forwardResult.bands} />
+          {forwardResult.notes.map((note) => note.warn
+            ? <ToolError key={note.text}>{note.text}</ToolError>
+            : <p key={note.text}>{note.text}</p>)}
+          <div className="tool-actions"><CopyButton text={forwardCopy} /></div>
+        </div>
+      </div>
+      <div className="tool-workspace-grid" style={{ marginTop: 16 }}>
+        <div className="tool-panel">
+          <ToolLabel>反向：阻值 → 色环</ToolLabel>
+          <ToolLabel htmlFor="rev-val">阻值（Ω）</ToolLabel>
+          <input
+            className="tool-input"
+            id="rev-val"
+            inputMode="decimal"
+            onChange={(event) => setRevValue(event.target.value)}
+            placeholder="如 4k7"
+            value={revValue}
+          />
+          <ToolLabel htmlFor="rev-bands">环数</ToolLabel>
+          <select
+            className="tool-select"
+            id="rev-bands"
+            onChange={(event) => setRevBands(event.target.value)}
+            value={revBands}
+          >
+            <option value="4">4 环</option>
+            <option value="5">5 环</option>
+          </select>
+          <ToolLabel htmlFor="rev-tol">公差</ToolLabel>
+          <select
+            className="tool-select"
+            id="rev-tol"
+            onChange={(event) => setRevTol(event.target.value)}
+            value={revTol}
+          >
+            {toleranceOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+          </select>
+          <p>支持 4k7、0R1、2M2 等工程写法；5 环无法表示时自动按 4 环给出，超出范围时给出提示。</p>
+        </div>
+        <div className="tool-panel">
+          <ToolLabel>色环序列</ToolLabel>
+          {reverseResult.chips.length ? (
+            <div style={{ alignItems: "center", display: "flex", flexWrap: "wrap", gap: 8 }}>
+              {reverseResult.chips.map((chip, index) => <BandChip color={chip.color} key={index} text={chip.text} />)}
+            </div>
+          ) : (
+            <div className="result-box muted">输入有效阻值后，色环序列会显示在这里。</div>
+          )}
+          {reverseResult.note && <p>{reverseResult.note}</p>}
+        </div>
+      </div>
+    </>
+  );
+}
+
+// ---------- E 系列 ----------
+
+const eseriesOptions: readonly { value: string; label: string }[] = [
+  { value: "6", label: "E6 ±20%" },
+  { value: "12", label: "E12 ±10%" },
+  { value: "24", label: "E24 ±5%" },
+  { value: "48", label: "E48 ±2%" },
+  { value: "96", label: "E96 ±1%" },
+  { value: "192", label: "E192 ±0.5%" },
+];
+
+function ESeriesTool() {
+  const [value, setValue] = useState("4.7k");
+  const [series, setSeries] = useState("24");
+  const result = useMemo(() => solveEseries(value, Number.parseInt(series, 10)), [value, series]);
+  const copyText = useMemo(() => {
+    const lines = result.rows.map((row) => `${row.label}：${row.value}`);
+    for (const note of result.notes) lines.push(note.text);
+    const tableLines = (pairs: typeof result.seriesPairs, op: string) => pairs.map((pair, index) =>
+      `#${index + 1} Ra=${formatSI(pair.a, "Ω")} Rb=${formatSI(pair.b, "Ω")} ${op}=${formatSI(pair.v, "Ω", 5)} 误差=${formatPercent(pair.error)}`);
+    lines.push("串联逼近（两只 E24）", ...tableLines(result.seriesPairs, "合成值"));
+    lines.push("并联逼近（两只 E24）", ...tableLines(result.parallelPairs, "合成值"));
+    return lines.join("\n");
+  }, [result]);
+  return (
+    <div className="tool-workspace-grid">
+      <div className="tool-panel">
+        <ToolLabel htmlFor="es-val">目标阻值（Ω）</ToolLabel>
+        <input
+          className="tool-input"
+          id="es-val"
+          inputMode="decimal"
+          onChange={(event) => setValue(event.target.value)}
+          placeholder="如 4k7"
+          value={value}
+        />
+        <ToolLabel htmlFor="es-sel">系列</ToolLabel>
+        <select
+          className="tool-select"
+          id="es-sel"
+          onChange={(event) => setSeries(event.target.value)}
+          value={series}
+        >
+          {eseriesOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+        </select>
+        <p>值 = 10^(k/n)，在 E6–E192 中查找最近标准阻值与上下相邻值，并给出两只 E24 电阻串/并联逼近方案（10 Ω–1 M Ω）。支持 4k7 等工程写法。</p>
+      </div>
+      <div className="tool-panel">
+        <ToolLabel>查询结果</ToolLabel>
+        {result.rows.length ? (
+          <div className="match-list">
+            {result.rows.map((row) => (
+              <div className="match-item" key={row.label}>
+                <strong>{row.label}</strong>
+                <span> · {row.value}</span>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <div className="result-box muted">输入目标阻值后，结果会显示在这里。</div>
+        )}
+        {result.notes.map((note) => note.warn
+          ? <ToolError key={note.text}>{note.text}</ToolError>
+          : <p key={note.text}>{note.text}</p>)}
+        {result.seriesPairs.length > 0 && (
+          <>
+            <ToolLabel>串联逼近（两只 E24）</ToolLabel>
+            <div className="resource-table-wrap">
+              <table className="resource-table">
+                <thead>
+                  <tr><th>方案</th><th>Ra</th><th>Rb</th><th>合成值</th><th>误差</th></tr>
+                </thead>
+                <tbody>
+                  {result.seriesPairs.map((pair, index) => (
+                    <tr key={`${pair.a}-${pair.b}`}>
+                      <td>#{index + 1}</td>
+                      <td>{formatSI(pair.a, "Ω")}</td>
+                      <td>{formatSI(pair.b, "Ω")}</td>
+                      <td>{formatSI(pair.v, "Ω", 5)}</td>
+                      <td>{formatPercent(pair.error)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <ToolLabel>并联逼近（两只 E24）</ToolLabel>
+            <div className="resource-table-wrap">
+              <table className="resource-table">
+                <thead>
+                  <tr><th>方案</th><th>Ra</th><th>Rb</th><th>合成值</th><th>误差</th></tr>
+                </thead>
+                <tbody>
+                  {result.parallelPairs.map((pair, index) => (
+                    <tr key={`${pair.a}-${pair.b}`}>
+                      <td>#{index + 1}</td>
+                      <td>{formatSI(pair.a, "Ω")}</td>
+                      <td>{formatSI(pair.b, "Ω")}</td>
+                      <td>{formatSI(pair.v, "Ω", 5)}</td>
                       <td>{formatPercent(pair.error)}</td>
                     </tr>
                   ))}
