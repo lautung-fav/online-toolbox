@@ -1848,4 +1848,28 @@ export const expandedToolSeeds = [
     iconEmoji: "🔀",
     keywords: ["voltage","divider","voltage divider","分压","反馈","LDO","E24","E96"],
   },
+  {
+    slug: "led-resistor",
+    title: "LED 限流电阻",
+    description: "R = (Vs − N·Vf)/If·推荐不超流的最近 E24 标称·实际电流/电阻功耗/LED 压降与功耗·红外红黄橙绿蓝白 Vf 预设·串联数量",
+    categoryId: "ee",
+    iconEmoji: "💡",
+    keywords: ["led","led resistor","current limiting","限流","限流电阻","发光二极管","正向压降"],
+  },
+  {
+    slug: "resistor-color-code",
+    title: "色环电阻",
+    description: "4/5/6 环色环 → 阻值与阻值 → 色环双向换算·公差与温度系数·标称范围·5 环回落 4 环·色环条示意",
+    categoryId: "ee",
+    iconEmoji: "🎨",
+    keywords: ["resistor","color code","色环","色环电阻","电阻色环","阻值","色环反推"],
+  },
+  {
+    slug: "e-series",
+    title: "E 系列标准阻值",
+    description: "E6/E12/E24/E48/E96/E192 最近标准值与上下相邻·误差百分比·两只 E24 串/并联逼近方案表·10^(k/n)",
+    categoryId: "ee",
+    iconEmoji: "🔢",
+    keywords: ["e-series","eseries","E6","E12","E24","E48","E96","E192","标准阻值","标称值","优选数系","串联逼近","并联逼近"],
+  },
 ] as const satisfies readonly ExpandedToolSeed[];

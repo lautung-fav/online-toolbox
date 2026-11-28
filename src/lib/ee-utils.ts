@@ -346,3 +346,333 @@ export function solveDivider(mode: DividerMode, inputs: DividerInputs): DividerR
   const suggestions = Number.isFinite(ratio) && ratio > 0 && ratio < 1 ? bestDividerPairs(ratio, 5) : [];
   return { rows, notes, suggestions };
 }
+
+// ---------- LED 限流电阻 ----------
+
+export interface LedInputs {
+  vs: string;
+  /** Vf 下拉取值："1.2"…/"3.2" 预设，或 "custom" 表示用 vfCustom。 */
+  vfPreset: string;
+  vfCustom: string;
+  count: string;
+  current: string;
+}
+
+export interface LedResult {
+  rows: ToolRow[];
+  notes: ToolNote[];
+}
+
+/**
+ * LED 限流：R = (Vs − N·Vf) / If，推荐不小于精确值的最接近 E24 标称（保证电流不超标）。
+ * 语义对齐本地版 toolLed（app.js:274-304）：电阻功耗按目标电流 If²·R精确 计。
+ */
+export function solveLed(inputs: LedInputs): LedResult {
+  const vs = parseSI(inputs.vs);
+  const vf = inputs.vfPreset === "custom" ? parseSI(inputs.vfCustom) : Number.parseFloat(inputs.vfPreset);
+  const count = Number.parseInt(inputs.count, 10) || 1;
+  const ifd = parseSI(inputs.current);
+
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+  if (Number.isFinite(vs) && Number.isFinite(vf) && Number.isFinite(ifd) && vf > 0 && ifd > 0) {
+    const vLed = count * vf;
+    const head = vs - vLed;
+    if (head <= 0) {
+      notes.push({
+        warn: true,
+        text: `⚠ 电源电压不足：${count} 颗 LED 串联需 Vs ≥ ${formatSI(vLed, "V", 3)}，当前 Vs = ${formatSI(vs, "V", 3)}。`,
+      });
+    } else {
+      const rExact = head / ifd;
+      const pick = nearestAbove(decadeExpand(E24, 1, 1e7), rExact);
+      rows.push({ label: "限流电阻精确值", value: formatSI(rExact, "Ω", 5) });
+      rows.push({ label: "推荐标称（E24，电流不超）", value: formatSI(pick, "Ω") });
+      rows.push({ label: "实际电流（用标称值）", value: formatSI(head / pick, "A", 3) });
+      rows.push({ label: "电阻功耗", value: formatSI(ifd * ifd * rExact, "W") });
+      rows.push({ label: "LED 总压降", value: formatSI(vLed, "V", 3) });
+      rows.push({ label: "LED 总功耗", value: formatSI(vLed * ifd, "W") });
+      rows.push({ label: "电路总功耗", value: formatSI(vs * ifd, "W") });
+      notes.push({ text: "建议选 1% 精度电阻；实际电流会随 Vf 温漂与批次变化。", warn: false });
+    }
+  } else {
+    notes.push({ text: "请输入电源电压、Vf 与工作电流。", warn: false });
+  }
+  return { rows, notes };
+}
+
+// ---------- 色环电阻（颜色表 + 双向换算，对齐本地 app.js:94-109、306-397） ----------
+
+export interface BandColor {
+  label: string;
+  hex: string;
+}
+
+/** 10 个数字色：黑棕红橙黄绿蓝紫灰白（色值取自本地版）。 */
+export const DIGIT_COLORS: readonly BandColor[] = [
+  { label: "黑", hex: "#181818" },
+  { label: "棕", hex: "#6d4c41" },
+  { label: "红", hex: "#e53935" },
+  { label: "橙", hex: "#fb8c00" },
+  { label: "黄", hex: "#fdd835" },
+  { label: "绿", hex: "#43a047" },
+  { label: "蓝", hex: "#1e88e5" },
+  { label: "紫", hex: "#8e24aa" },
+  { label: "灰", hex: "#9e9e9e" },
+  { label: "白", hex: "#eeeeee" },
+];
+
+export const GOLD: BandColor = { label: "金", hex: "#c9a227" };
+export const SILVER: BandColor = { label: "银", hex: "#c8c8c8" };
+
+/** 倍率环颜色：≤−2 银、−1 金、其余数字色。 */
+export function multColor(exp: number): BandColor {
+  return exp <= -2 ? SILVER : exp === -1 ? GOLD : DIGIT_COLORS[exp];
+}
+
+/** 公差码 → 色环；20%（无色）与未知码返回 null。 */
+export function tolColor(code: number): BandColor | null {
+  const table: Record<number, BandColor> = {
+    0.5: DIGIT_COLORS[5],
+    0.25: DIGIT_COLORS[6],
+    0.1: DIGIT_COLORS[7],
+    0.05: DIGIT_COLORS[8],
+    1: DIGIT_COLORS[1],
+    2: DIGIT_COLORS[2],
+    5: GOLD,
+    10: SILVER,
+  };
+  return table[code] ?? null;
+}
+
+/** 第 6 环温度系数：ppm/K → 数字色序号。 */
+export const TC_DIGIT: Readonly<Record<number, number>> = { 100: 1, 50: 2, 15: 3, 25: 4, 10: 6, 5: 7 };
+
+/** 倍率显示文本：×0.01 / ×0.1 / ×10^exp。 */
+export function fmtMult(exp: number): string {
+  return exp === -1 ? "×0.1" : exp === -2 ? "×0.01" : `×10^${exp}`;
+}
+
+export interface BandSegment {
+  /** null 表示无色（20% 公差），渲染为 ghost 透明块。 */
+  color: BandColor | null;
+  gapBefore: boolean;
+}
+
+/** 正向色环条：数字环、倍率环（gap）、公差环（gap）、6 环温漂环（gap）。 */
+export function bandListForward(
+  bands: number,
+  d1: number,
+  d2: number,
+  d3: number,
+  multExp: number,
+  tol: number,
+  tcVal: number,
+): BandSegment[] {
+  const list: BandSegment[] = [];
+  list.push({ color: DIGIT_COLORS[d1], gapBefore: false });
+  list.push({ color: DIGIT_COLORS[d2], gapBefore: false });
+  if (bands >= 5) list.push({ color: DIGIT_COLORS[d3], gapBefore: false });
+  list.push({ color: multColor(multExp), gapBefore: true });
+  list.push({ color: tolColor(tol), gapBefore: true });
+  if (bands === 6) list.push({ color: DIGIT_COLORS[TC_DIGIT[tcVal] ?? 1], gapBefore: true });
+  return list;
+}
+
+export type ValueToBandsResult = {
+  digits: number[];
+  mult: number;
+  tol: number;
+  fellBack: boolean;
+  exact: number;
+} | { underflow: true } | { overflow: true };
+
+/**
+ * 阻值 → 色环：digits 进位修正、5 环回落 4 环、underflow/overflow 边界。
+ * 语义逐条对齐本地版 valueToBands（app.js:326-339）；非正数返回 null。
+ */
+export function valueToBands(val: number, bands: number, tol: number): ValueToBandsResult | null {
+  if (!(val > 0)) return null;
+  let digits = bands >= 5 ? 3 : 2;
+  const exp0 = Math.floor(Math.log10(val));
+  let mult = exp0 - (digits - 1);
+  let fellBack = false;
+  if (mult < -2 && digits === 3) {
+    digits = 2;
+    mult = exp0 - 1;
+    fellBack = true;
+  }
+  if (mult < -2) return { underflow: true };
+  let mant = Math.round(val / 10 ** (exp0 - (digits - 1)));
+  if (mant >= 10 ** digits) {
+    mant = Math.round(mant / 10);
+    mult += 1;
+  }
+  if (mult > 9) return { overflow: true };
+  const ds = String(mant).padStart(digits, "0").split("").map(Number);
+  return { digits: ds, mult, tol, fellBack, exact: mant * 10 ** mult };
+}
+
+export interface ResistorForwardInputs {
+  bandCount: string;
+  d1: string;
+  d2: string;
+  d3: string;
+  multExp: string;
+  tol: string;
+  tc: string;
+}
+
+export interface ResistorForwardResult {
+  rows: ToolRow[];
+  notes: ToolNote[];
+  bands: BandSegment[];
+}
+
+/** 正向（色环 → 阻值）：语义对齐本地版 toolResistor 前半段（app.js:341-372）。 */
+export function solveResistorForward(inputs: ResistorForwardInputs): ResistorForwardResult {
+  const bands = Number.parseInt(inputs.bandCount, 10);
+  const d1 = Number.parseInt(inputs.d1, 10);
+  const d2 = Number.parseInt(inputs.d2, 10);
+  const d3 = Number.parseInt(inputs.d3, 10);
+  const multExp = Number.parseInt(inputs.multExp, 10);
+  const tol = Number.parseFloat(inputs.tol);
+  const tcVal = Number.parseInt(inputs.tc, 10);
+
+  const base = bands === 4 ? d1 * 10 + d2 : d1 * 100 + d2 * 10 + d3;
+  const val = base * 10 ** multExp;
+  const lo = val * (1 - tol / 100);
+  const hi = val * (1 + tol / 100);
+
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+  rows.push({ label: "阻值", value: formatSI(val, "Ω", 5) });
+  rows.push({ label: "标称范围", value: `${formatSI(lo, "Ω", 3)} ~ ${formatSI(hi, "Ω", 3)}` });
+  rows.push({ label: "公差", value: `±${tol}%` });
+  if (bands === 6) rows.push({ label: "温度系数", value: `${tcVal} ppm/K` });
+  if (val === 0) notes.push({ text: "阻值为 0，请检查数字环。", warn: true });
+
+  const comp = [`${DIGIT_COLORS[d1].label}(${d1})`, `${DIGIT_COLORS[d2].label}(${d2})`];
+  if (bands >= 5) comp.push(`${DIGIT_COLORS[d3].label}(${d3})`);
+  comp.push(`${multColor(multExp).label}(${fmtMult(multExp)})`);
+  comp.push(`${tolColor(tol)?.label ?? "无色"}(±${tol}%)`);
+  if (bands === 6) comp.push(`${DIGIT_COLORS[TC_DIGIT[tcVal] ?? 1].label}(${tcVal}ppm/K)`);
+  rows.push({ label: "色环组成", value: comp.join(" · ") });
+
+  return { rows, notes, bands: bandListForward(bands, d1, d2, d3, multExp, tol, tcVal) };
+}
+
+export interface BandChipView {
+  color: BandColor | null;
+  text: string;
+}
+
+export interface ResistorReverseResult {
+  chips: BandChipView[];
+  note: string;
+}
+
+/** 反向（阻值 → 色环）：语义对齐本地版 toolResistor 后半段（app.js:374-396）。 */
+export function solveResistorReverse(value: string, bands: string, tol: string): ResistorReverseResult {
+  const rev = parseSI(value);
+  const revBands = Number.parseInt(bands, 10);
+  const revTol = Number.parseFloat(tol);
+  const r = valueToBands(rev, revBands, revTol);
+
+  if (!r || "underflow" in r || "overflow" in r) {
+    const note = !r
+      ? "请输入有效阻值。"
+      : "underflow" in r
+        ? "低于色环可表示范围（4 环最低 0.1 Ω，建议用采样电阻）。"
+        : "超出色环可表示范围（最高 99 × 10⁹）。";
+    return { chips: [], note };
+  }
+
+  const chips: BandChipView[] = r.digits.map((digit) => ({ color: DIGIT_COLORS[digit], text: String(digit) }));
+  chips.push({ color: multColor(r.mult), text: fmtMult(r.mult) });
+  const tolBand = tolColor(revTol);
+  chips.push({ color: tolBand, text: `±${revTol}%` });
+
+  const drift = Math.abs(r.exact - rev) / rev;
+  const note = (r.fellBack ? "（5 环无法表示该阻值，已按 4 环给出）" : "")
+    + (drift > 1e-9
+      ? ` 最近可表示值为 ${formatSI(r.exact, "Ω", 5)}，目标 ${formatSI(rev, "Ω", 5)}。`
+      : ` 精确匹配 ${formatSI(r.exact, "Ω", 5)}。`);
+  return { chips, note };
+}
+
+// ---------- E 系列查询（对齐本地 app.js:400-447） ----------
+
+export interface E24Pair {
+  a: number;
+  b: number;
+  /** 合成值：串联 a+b 或并联 a·b/(a+b)。 */
+  v: number;
+  /** 有符号误差 (v − target)/target。 */
+  error: number;
+}
+
+export interface EseriesResult {
+  rows: ToolRow[];
+  notes: ToolNote[];
+  seriesPairs: E24Pair[];
+  parallelPairs: E24Pair[];
+}
+
+/** 两只 E24 串/并联逼近：10 Ω–1 M Ω 穷举 i≤j 组合，按 |v − target| 升序取前 N。 */
+export function bestPairCombinations(target: number, topN = 3): { seriesPairs: E24Pair[]; parallelPairs: E24Pair[] } {
+  const vals = decadeExpand(E24, 10, 1e6);
+  const series: E24Pair[] = [];
+  const parallel: E24Pair[] = [];
+  for (let i = 0; i < vals.length; i += 1) {
+    for (let j = i; j < vals.length; j += 1) {
+      const a = vals[i];
+      const b = vals[j];
+      series.push({ a, b, v: a + b, error: (a + b - target) / target });
+      parallel.push({ a, b, v: a * b / (a + b), error: (a * b / (a + b) - target) / target });
+    }
+  }
+  const rank = (list: E24Pair[]) =>
+    [...list].sort((x, y) => Math.abs(x.v - target) - Math.abs(y.v - target)).slice(0, topN);
+  return { seriesPairs: rank(series), parallelPairs: rank(parallel) };
+}
+
+/**
+ * E 系列查询：decade −2..8 扫 seriesBase(n) 全部值取 best/below/above，
+ * 附两只 E24 串/并联逼近表。语义对齐本地版 toolEseries（app.js:400-447）。
+ */
+export function solveEseries(value: string, n: number): EseriesResult {
+  const target = parseSI(value);
+  const rows: ToolRow[] = [];
+  const notes: ToolNote[] = [];
+  let seriesPairs: E24Pair[] = [];
+  let parallelPairs: E24Pair[] = [];
+
+  if (Number.isFinite(target) && target > 0) {
+    const bases = seriesBase(n);
+    let below: number | null = null;
+    let above: number | null = null;
+    let best = { v: Number.NaN, err: Number.POSITIVE_INFINITY };
+    for (let d = -2; d <= 8; d += 1) {
+      for (const base of bases) {
+        const v = base * 10 ** d;
+        if (v <= target && (below === null || v > below)) below = v;
+        if (v >= target && (above === null || v < above)) above = v;
+        const err = Math.abs(v - target) / target;
+        if (err < best.err) best = { v, err };
+      }
+    }
+    rows.push({ label: "最接近的标准值", value: `${formatSI(best.v, "Ω", 5)}（误差 ${formatPercent(best.err)}）` });
+    if (below !== null) rows.push({ label: "向下相邻", value: formatSI(below, "Ω", 5) });
+    if (above !== null) rows.push({ label: "向上相邻", value: formatSI(above, "Ω", 5) });
+    notes.push({ text: `E${n} 系列标称公差 ${SERIES_TOLERANCE[n] || "—"}；值 = 10^(k/${n})。`, warn: false });
+
+    const pairs = bestPairCombinations(target, 3);
+    seriesPairs = pairs.seriesPairs;
+    parallelPairs = pairs.parallelPairs;
+  } else {
+    notes.push({ text: "请输入目标阻值（如 4k7）。", warn: false });
+  }
+
+  return { rows, notes, seriesPairs, parallelPairs };
+}

@@ -1,17 +1,31 @@
 import { describe, expect, it } from "vitest";
 import {
+  bandListForward,
   bestDividerPairs,
   decadeExpand,
+  DIGIT_COLORS,
   E12,
   E24,
   E6,
+  fmtMult,
+  formatPercent,
   formatSI,
+  GOLD,
+  multColor,
   nearestAbove,
   parseSI,
   SERIES_TOLERANCE,
   seriesBase,
+  SILVER,
   solveDivider,
+  solveEseries,
+  solveLed,
   solveOhm,
+  solveResistorForward,
+  solveResistorReverse,
+  TC_DIGIT,
+  tolColor,
+  valueToBands,
 } from "./ee-utils";
 
 describe("ee-utils parseSI：SI 工程写法解析", () => {
@@ -356,5 +370,356 @@ describe("ee-utils solveDivider：分压/反馈", () => {
     const loose = bestDividerPairs(0.42, 3);
     expect(loose).toHaveLength(3);
     expect(Math.abs(loose[0].ratio - 0.42)).toBeLessThanOrEqual(Math.abs(loose[1].ratio - 0.42));
+  });
+});
+
+describe("ee-utils solveLed：LED 限流电阻", () => {
+  it("Vs=5、Vf=2.0（黄/橙预设）、N=1、If=20m → 精确 150Ω、推荐 E24 150Ω、实际 20 mA", () => {
+    const result = solveLed({ vs: "5", vfPreset: "2.0", vfCustom: "2.5", count: "1", current: "20m" });
+    expect(result.rows.map((row) => `${row.label}=${row.value}`)).toEqual([
+      "限流电阻精确值=150 Ω",
+      "推荐标称（E24，电流不超）=150 Ω",
+      "实际电流（用标称值）=20 mA",
+      "电阻功耗=60 mW",
+      "LED 总压降=2 V",
+      "LED 总功耗=40 mW",
+      "电路总功耗=100 mW",
+    ]);
+    expect(result.notes).toEqual([
+      { text: "建议选 1% 精度电阻；实际电流会随 Vf 温漂与批次变化。", warn: false },
+    ]);
+  });
+
+  it("N=2：精确值 50Ω → 推荐 E24 51Ω，实际电流 19.6 mA（不超 20 mA）", () => {
+    const result = solveLed({ vs: "5", vfPreset: "2.0", vfCustom: "", count: "2", current: "20m" });
+    expect(result.rows.map((row) => `${row.label}=${row.value}`)).toEqual([
+      "限流电阻精确值=50 Ω",
+      "推荐标称（E24，电流不超）=51 Ω",
+      "实际电流（用标称值）=19.6 mA",
+      "电阻功耗=20 mW",
+      "LED 总压降=4 V",
+      "LED 总功耗=80 mW",
+      "电路总功耗=100 mW",
+    ]);
+  });
+
+  it("Vf=custom 时用自定义压降解析；2.5V/10mA → 精确 250Ω，E24 无 2.5 → 推荐 270Ω", () => {
+    const result = solveLed({ vs: "5", vfPreset: "custom", vfCustom: "2.5", count: "1", current: "10m" });
+    expect(result.rows.map((row) => `${row.label}=${row.value}`)).toEqual([
+      "限流电阻精确值=250 Ω",
+      "推荐标称（E24，电流不超）=270 Ω",
+      "实际电流（用标称值）=9.26 mA",
+      "电阻功耗=25 mW",
+      "LED 总压降=2.5 V",
+      "LED 总功耗=25 mW",
+      "电路总功耗=50 mW",
+    ]);
+  });
+
+  it("Vs ≤ N·Vf → warn（含恰好相等边界）", () => {
+    const insufficient = solveLed({ vs: "5", vfPreset: "2.0", vfCustom: "", count: "3", current: "20m" });
+    expect(insufficient.rows).toEqual([]);
+    expect(insufficient.notes).toEqual([
+      { text: "⚠ 电源电压不足：3 颗 LED 串联需 Vs ≥ 6 V，当前 Vs = 5 V。", warn: true },
+    ]);
+    const boundary = solveLed({ vs: "6", vfPreset: "2.0", vfCustom: "", count: "3", current: "20m" });
+    expect(boundary.rows).toEqual([]);
+    expect(boundary.notes[0].warn).toBe(true);
+  });
+
+  it("缺输入或 Vf/If ≤ 0 时提示且不输出结果行", () => {
+    const empty = solveLed({ vs: "", vfPreset: "2.0", vfCustom: "", count: "1", current: "" });
+    expect(empty.rows).toEqual([]);
+    expect(empty.notes).toEqual([{ text: "请输入电源电压、Vf 与工作电流。", warn: false }]);
+    const zeroIf = solveLed({ vs: "5", vfPreset: "2.0", vfCustom: "", count: "1", current: "0" });
+    expect(zeroIf.rows).toEqual([]);
+    expect(zeroIf.notes).toEqual([{ text: "请输入电源电压、Vf 与工作电流。", warn: false }]);
+  });
+
+  it("串联数量非法时按 1 颗处理（parseInt || 1）", () => {
+    const result = solveLed({ vs: "5", vfPreset: "2.0", vfCustom: "", count: "abc", current: "20m" });
+    expect(result.rows.find((row) => row.label === "LED 总压降")?.value).toBe("2 V");
+  });
+});
+
+describe("ee-utils 色环颜色表（对齐本地 app.js:94-109）", () => {
+  it("DIGIT_COLORS 10 色标签与色值与本地一致", () => {
+    expect(DIGIT_COLORS.map((color) => color.label)).toEqual(
+      ["黑", "棕", "红", "橙", "黄", "绿", "蓝", "紫", "灰", "白"],
+    );
+    expect(DIGIT_COLORS.map((color) => color.hex)).toEqual(
+      ["#181818", "#6d4c41", "#e53935", "#fb8c00", "#fdd835", "#43a047", "#1e88e5", "#8e24aa", "#9e9e9e", "#eeeeee"],
+    );
+    expect(GOLD).toEqual({ label: "金", hex: "#c9a227" });
+    expect(SILVER).toEqual({ label: "银", hex: "#c8c8c8" });
+  });
+
+  it("multColor：≤−2 银、−1 金、其余数字色", () => {
+    expect(multColor(-2)).toBe(SILVER);
+    expect(multColor(-1)).toBe(GOLD);
+    expect(multColor(0)).toBe(DIGIT_COLORS[0]);
+    expect(multColor(2)).toBe(DIGIT_COLORS[2]);
+    expect(multColor(9)).toBe(DIGIT_COLORS[9]);
+  });
+
+  it("tolColor：公差码 → 颜色，20% 与未知码为 null（无色）", () => {
+    expect(tolColor(0.5)).toBe(DIGIT_COLORS[5]);
+    expect(tolColor(0.25)).toBe(DIGIT_COLORS[6]);
+    expect(tolColor(0.1)).toBe(DIGIT_COLORS[7]);
+    expect(tolColor(0.05)).toBe(DIGIT_COLORS[8]);
+    expect(tolColor(1)).toBe(DIGIT_COLORS[1]);
+    expect(tolColor(2)).toBe(DIGIT_COLORS[2]);
+    expect(tolColor(5)).toBe(GOLD);
+    expect(tolColor(10)).toBe(SILVER);
+    expect(tolColor(20)).toBeNull();
+    expect(tolColor(7)).toBeNull();
+  });
+
+  it("TC_DIGIT 温漂 ppm/K → 第 6 环数字色", () => {
+    expect(TC_DIGIT).toEqual({ 100: 1, 50: 2, 15: 3, 25: 4, 10: 6, 5: 7 });
+  });
+
+  it("fmtMult：倍率文本", () => {
+    expect(fmtMult(-2)).toBe("×0.01");
+    expect(fmtMult(-1)).toBe("×0.1");
+    expect(fmtMult(0)).toBe("×10^0");
+    expect(fmtMult(2)).toBe("×10^2");
+    expect(fmtMult(9)).toBe("×10^9");
+  });
+});
+
+describe("ee-utils valueToBands：阻值反推色环（对齐本地 app.js:326-339）", () => {
+  it("4 环 4.7k → 数字 [4,7] 倍率 2", () => {
+    expect(valueToBands(4700, 4, 5)).toEqual({ digits: [4, 7], mult: 2, tol: 5, fellBack: false, exact: 4700 });
+  });
+
+  it("5 环 4.7k → 数字 [4,7,0] 倍率 1", () => {
+    expect(valueToBands(4700, 5, 5)).toEqual({ digits: [4, 7, 0], mult: 1, tol: 5, fellBack: false, exact: 4700 });
+  });
+
+  it("0.1Ω：4 环直接表示，5 环回落 4 环（fellBack）", () => {
+    expect(valueToBands(0.1, 4, 5)).toEqual({ digits: [1, 0], mult: -2, tol: 5, fellBack: false, exact: 0.1 });
+    expect(valueToBands(0.1, 5, 5)).toEqual({ digits: [1, 0], mult: -2, tol: 5, fellBack: true, exact: 0.1 });
+  });
+
+  it("0.05Ω：5 环回落 4 环后仍越界 → underflow", () => {
+    expect(valueToBands(0.05, 5, 1)).toEqual({ underflow: true });
+    expect(valueToBands(0.05, 4, 1)).toEqual({ underflow: true });
+  });
+
+  it("99G 恰好可表示，1e11 → overflow", () => {
+    expect(valueToBands(99e9, 4, 5)).toEqual({ digits: [9, 9], mult: 9, tol: 5, fellBack: false, exact: 99e9 });
+    expect(valueToBands(1e11, 4, 5)).toEqual({ overflow: true });
+  });
+
+  it("尾数四舍五入：4.75k/4 环 → 48×10² = 4.8k；9960/4 环进位 → 10×10³", () => {
+    expect(valueToBands(4750, 4, 5)).toEqual({ digits: [4, 8], mult: 2, tol: 5, fellBack: false, exact: 4800 });
+    expect(valueToBands(9960, 4, 5)).toEqual({ digits: [1, 0], mult: 3, tol: 5, fellBack: false, exact: 10000 });
+  });
+
+  it("非正数或无法解析 → null", () => {
+    expect(valueToBands(0, 4, 5)).toBeNull();
+    expect(valueToBands(-5, 4, 5)).toBeNull();
+    expect(valueToBands(Number.NaN, 4, 5)).toBeNull();
+  });
+
+  it("2.2M/5 环/±1% → [2,2,0] ×10^4", () => {
+    expect(valueToBands(2.2e6, 5, 1)).toEqual({ digits: [2, 2, 0], mult: 4, tol: 1, fellBack: false, exact: 2.2e6 });
+  });
+});
+
+describe("ee-utils bandListForward：正向色环条（对齐本地 app.js:307-317）", () => {
+  it("4 环：数字×2 + 倍率/公差 gap", () => {
+    const list = bandListForward(4, 4, 7, 0, 2, 5, 100);
+    expect(list).toEqual([
+      { color: DIGIT_COLORS[4], gapBefore: false },
+      { color: DIGIT_COLORS[7], gapBefore: false },
+      { color: DIGIT_COLORS[2], gapBefore: true },
+      { color: GOLD, gapBefore: true },
+    ]);
+  });
+
+  it("5 环：含第 3 数字环", () => {
+    const list = bandListForward(5, 4, 7, 0, 1, 1, 100);
+    expect(list).toEqual([
+      { color: DIGIT_COLORS[4], gapBefore: false },
+      { color: DIGIT_COLORS[7], gapBefore: false },
+      { color: DIGIT_COLORS[0], gapBefore: false },
+      { color: DIGIT_COLORS[1], gapBefore: true },
+      { color: DIGIT_COLORS[1], gapBefore: true },
+    ]);
+  });
+
+  it("6 环：含第 3 数字环 + 温漂环；20% 公差为 ghost（color null）", () => {
+    const list = bandListForward(6, 4, 7, 0, 2, 5, 50);
+    expect(list).toEqual([
+      { color: DIGIT_COLORS[4], gapBefore: false },
+      { color: DIGIT_COLORS[7], gapBefore: false },
+      { color: DIGIT_COLORS[0], gapBefore: false },
+      { color: DIGIT_COLORS[2], gapBefore: true },
+      { color: GOLD, gapBefore: true },
+      { color: DIGIT_COLORS[TC_DIGIT[50]], gapBefore: true },
+    ]);
+    const ghost = bandListForward(4, 4, 7, 0, 2, 20, 100);
+    expect(ghost[3]).toEqual({ color: null, gapBefore: true });
+  });
+});
+
+describe("ee-utils solveResistorForward：色环 → 阻值", () => {
+  it("4 环 黄紫红金 → 4.7 kΩ ±5%，范围与色环组成文字与本地一致", () => {
+    const result = solveResistorForward({ bandCount: "4", d1: "4", d2: "7", d3: "0", multExp: "2", tol: "5", tc: "100" });
+    expect(result.rows.map((row) => `${row.label}=${row.value}`)).toEqual([
+      "阻值=4.7 kΩ",
+      "标称范围=4.46 kΩ ~ 4.93 kΩ",
+      "公差=±5%",
+      "色环组成=黄(4) · 紫(7) · 红(×10^2) · 金(±5%)",
+    ]);
+    expect(result.notes).toEqual([]);
+    expect(result.bands).toHaveLength(4);
+  });
+
+  it("5 环 黄紫黑棕棕 → 4.7 kΩ ±1%", () => {
+    const result = solveResistorForward({ bandCount: "5", d1: "4", d2: "7", d3: "0", multExp: "1", tol: "1", tc: "100" });
+    expect(result.rows.map((row) => `${row.label}=${row.value}`)).toEqual([
+      "阻值=4.7 kΩ",
+      "标称范围=4.65 kΩ ~ 4.75 kΩ",
+      "公差=±1%",
+      "色环组成=黄(4) · 紫(7) · 黑(0) · 棕(×10^1) · 棕(±1%)",
+    ]);
+    expect(result.bands).toHaveLength(5);
+  });
+
+  it("6 环：额外输出温度系数与温漂环", () => {
+    const result = solveResistorForward({ bandCount: "6", d1: "4", d2: "7", d3: "0", multExp: "1", tol: "5", tc: "50" });
+    expect(result.rows.map((row) => `${row.label}=${row.value}`)).toEqual([
+      "阻值=4.7 kΩ",
+      "标称范围=4.46 kΩ ~ 4.93 kΩ",
+      "公差=±5%",
+      "温度系数=50 ppm/K",
+      "色环组成=黄(4) · 紫(7) · 黑(0) · 棕(×10^1) · 金(±5%) · 红(50ppm/K)",
+    ]);
+    expect(result.bands).toHaveLength(6);
+  });
+
+  it("数字环全 0 → 阻值 0 warn，倍率/公差仍渲染", () => {
+    const result = solveResistorForward({ bandCount: "4", d1: "0", d2: "0", d3: "0", multExp: "0", tol: "20", tc: "100" });
+    expect(result.rows.map((row) => `${row.label}=${row.value}`)).toEqual([
+      "阻值=0 Ω",
+      "标称范围=0 Ω ~ 0 Ω",
+      "公差=±20%",
+      "色环组成=黑(0) · 黑(0) · 黑(×10^0) · 无色(±20%)",
+    ]);
+    expect(result.notes).toEqual([{ text: "阻值为 0，请检查数字环。", warn: true }]);
+    expect(result.bands[3]).toEqual({ color: null, gapBefore: true });
+  });
+});
+
+describe("ee-utils solveResistorReverse：阻值 → 色环", () => {
+  it("4.7k/4 环/金 → 黄(4) 紫(7) 红(×10^2) 金(±5%)，精确匹配", () => {
+    const result = solveResistorReverse("4.7k", "4", "5");
+    expect(result.chips).toEqual([
+      { color: DIGIT_COLORS[4], text: "4" },
+      { color: DIGIT_COLORS[7], text: "7" },
+      { color: DIGIT_COLORS[2], text: "×10^2" },
+      { color: GOLD, text: "±5%" },
+    ]);
+    expect(result.note).toBe(" 精确匹配 4.7 kΩ。");
+  });
+
+  it("4.7k/5 环 → 黄紫黑 ×10^1", () => {
+    const result = solveResistorReverse("4.7k", "5", "5");
+    expect(result.chips.map((chip) => chip.text)).toEqual(["4", "7", "0", "×10^1", "±5%"]);
+    expect(result.note).toBe(" 精确匹配 4.7 kΩ。");
+  });
+
+  it("4.75k/4 环 → 最近可表示值 4.8k 提示", () => {
+    const result = solveResistorReverse("4.75k", "4", "5");
+    expect(result.chips.map((chip) => chip.text)).toEqual(["4", "8", "×10^2", "±5%"]);
+    expect(result.note).toBe(" 最近可表示值为 4.8 kΩ，目标 4.75 kΩ。");
+  });
+
+  it("0.1Ω/5 环 → 回落 4 环并注明（0.1 Ω 按 SI 显示为 100 mΩ）", () => {
+    const result = solveResistorReverse("0.1", "5", "5");
+    expect(result.chips.map((chip) => chip.text)).toEqual(["1", "0", "×0.01", "±5%"]);
+    expect(result.note).toBe("（5 环无法表示该阻值，已按 4 环给出） 精确匹配 100 mΩ。");
+  });
+
+  it("低于范围（50m）与超出范围（1e11）的边界提示", () => {
+    const under = solveResistorReverse("50m", "5", "1");
+    expect(under.chips).toEqual([]);
+    expect(under.note).toBe("低于色环可表示范围（4 环最低 0.1 Ω，建议用采样电阻）。");
+    const over = solveResistorReverse("1e11", "4", "5");
+    expect(over.chips).toEqual([]);
+    expect(over.note).toBe("超出色环可表示范围（最高 99 × 10⁹）。");
+  });
+
+  it("20% 无色环 chip 为 null 色块；非法输入提示", () => {
+    const result = solveResistorReverse("4.7k", "4", "20");
+    expect(result.chips[3]).toEqual({ color: null, text: "±20%" });
+    const invalid = solveResistorReverse("abc", "4", "5");
+    expect(invalid.chips).toEqual([]);
+    expect(invalid.note).toBe("请输入有效阻值。");
+  });
+});
+
+describe("ee-utils solveEseries：E 系列查询（对齐本地 app.js:400-447）", () => {
+  it("4.7k/E24 → 最接近 4.7 kΩ（误差 0.00%），上下相邻均为自身", () => {
+    const result = solveEseries("4.7k", 24);
+    expect(result.rows.map((row) => `${row.label}=${row.value}`)).toEqual([
+      "最接近的标准值=4.7 kΩ（误差 0.00%）",
+      "向下相邻=4.7 kΩ",
+      "向上相邻=4.7 kΩ",
+    ]);
+    expect(result.notes).toEqual([{ text: "E24 系列标称公差 ±5%；值 = 10^(k/24)。", warn: false }]);
+  });
+
+  it("4.32k/E24 → 最接近 4.3 kΩ（误差 0.46%），向下 4.3k / 向上 4.7k", () => {
+    const result = solveEseries("4.32k", 24);
+    expect(result.rows.map((row) => `${row.label}=${row.value}`)).toEqual([
+      "最接近的标准值=4.3 kΩ（误差 0.46%）",
+      "向下相邻=4.3 kΩ",
+      "向上相邻=4.7 kΩ",
+    ]);
+  });
+
+  it("4.32k/E96 → 精确命中 4.32 kΩ", () => {
+    const result = solveEseries("4.32k", 96);
+    expect(result.rows.map((row) => `${row.label}=${row.value}`)).toEqual([
+      "最接近的标准值=4.32 kΩ（误差 0.00%）",
+      "向下相邻=4.32 kΩ",
+      "向上相邻=4.32 kΩ",
+    ]);
+  });
+
+  it("E6 公差注释为 ±20%", () => {
+    const result = solveEseries("4.7k", 6);
+    expect(result.notes).toEqual([{ text: "E6 系列标称公差 ±20%；值 = 10^(k/6)。", warn: false }]);
+  });
+
+  it("两只 E24 串/并联逼近（10Ω–1MΩ，i≤j 穷举各取前 3）：4.7k 的表与本地一致", () => {
+    const result = solveEseries("4.7k", 24);
+    expect(result.seriesPairs.map((pair) => `${formatSI(pair.a, "Ω")}+${formatSI(pair.b, "Ω")}=${formatSI(pair.v, "Ω", 5)}（${formatPercent(pair.error)}）`)).toEqual([
+      "1.1 kΩ+3.6 kΩ=4.7 kΩ（0.00%）",
+      "2 kΩ+2.7 kΩ=4.7 kΩ（0.00%）",
+      "10 Ω+4.7 kΩ=4.71 kΩ（0.21%）",
+    ]);
+    expect(result.parallelPairs.map((pair) => `${formatSI(pair.a, "Ω")}∥${formatSI(pair.b, "Ω")}=${formatSI(pair.v, "Ω", 5)}（${formatPercent(pair.error)}）`)).toEqual([
+      "8.2 kΩ∥11 kΩ=4.6979 kΩ（-0.04%）",
+      "5.1 kΩ∥62 kΩ=4.7124 kΩ（0.26%）",
+      "5.6 kΩ∥30 kΩ=4.7191 kΩ（0.41%）",
+    ]);
+  });
+
+  it("目标值非法或 ≤ 0 → 提示且无表格", () => {
+    const empty = solveEseries("", 24);
+    expect(empty.rows).toEqual([]);
+    expect(empty.notes).toEqual([{ text: "请输入目标阻值（如 4k7）。", warn: false }]);
+    expect(empty.seriesPairs).toEqual([]);
+    expect(empty.parallelPairs).toEqual([]);
+    const zero = solveEseries("0", 24);
+    expect(zero.rows).toEqual([]);
+    expect(zero.notes).toEqual([{ text: "请输入目标阻值（如 4k7）。", warn: false }]);
+    const negative = solveEseries("-1k", 24);
+    expect(negative.rows).toEqual([]);
   });
 });

@@ -4,14 +4,14 @@ import { toolRegistry, validateToolRegistry } from "./tool-registry";
 
 describe("ToolRegistry", () => {
   it("contains the target catalog count and preserves its category totals", () => {
-    expect(toolRegistry.all()).toHaveLength(227);
-    expect(categories.map((category) => toolRegistry.categoryCount(category.id))).toEqual([6, 14, 27, 12, 69, 8, 46, 34, 6, 2, 3]);
+    expect(toolRegistry.all()).toHaveLength(230);
+    expect(categories.map((category) => toolRegistry.categoryCount(category.id))).toEqual([6, 14, 27, 12, 69, 8, 46, 34, 6, 5, 3]);
     const coverage = toolRegistry.all().reduce<Record<string, number>>((counts, tool) => {
       const key = tool.coverage ?? "catalog-only";
       counts[key] = (counts[key] ?? 0) + 1;
       return counts;
     }, {});
-    expect(coverage).toEqual({ full: 40, partial: 155, "catalog-only": 32 });
+    expect(coverage).toEqual({ full: 43, partial: 155, "catalog-only": 32 });
   });
 
   it("provides a stable lookup and searches metadata and keywords", () => {
