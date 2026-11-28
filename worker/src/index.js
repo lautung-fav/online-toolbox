@@ -49,9 +49,10 @@ async function throttleKey(ip, slug) {
 
 async function handleEvent(request, env, origin, allowedOrigin) {
   const cors = corsHeaders(origin, allowedOrigin);
-  // Browsers always attach Origin to beacons; Origin-less requests are
-  // rejected outright when an allowed origin is configured.
-  if (allowedOrigin && origin !== allowedOrigin) {
+  // Browsers always attach Origin to beacons; fail closed when the origin
+  // allowlist is not configured, so the endpoint never degrades to
+  // throttle-only.
+  if (!allowedOrigin || origin !== allowedOrigin) {
     return jsonResponse({ error: "origin_not_allowed" }, 403, cors);
   }
   const text = await request.text();

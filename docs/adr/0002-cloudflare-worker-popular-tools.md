@@ -13,6 +13,6 @@ Add the project's first backend: a standalone Cloudflare Worker (`worker/`) that
 ## Consequences
 
 - Two deploy targets from now on (Vercel app + Cloudflare Worker); deploy steps in `worker/README.md`, wired to the app via `NEXT_PUBLIC_STATS_URL`.
-- `POST /events` is Origin-checked (mismatched browser origins are rejected; Origin-less non-browser requests fall through to the throttle) and KV-throttled (per IP+slug per minute); the IP only feeds a short-lived KV rate-limit key (60-second TTL) and is never persisted.
+- `POST /events` is Origin-checked (requests without a matching Origin — including Origin-less non-browser requests — are rejected with 403; browsers always attach Origin to beacons, so legitimate reporting is unaffected) and KV-throttled (per IP+slug per minute); the IP only feeds a short-lived KV rate-limit key (60-second TTL) and is never persisted.
 - A scheduled job prunes events older than 90 days.
 - When the worker is absent, unreachable, or empty, the home page falls back to the existing catalog order.
