@@ -1195,7 +1195,7 @@ export const expandedToolSeeds = [
   {
     slug: "radix-calc",
     title: "进制计算器",
-    description: "HEX/DEC/OCT/BIN 实时同步·位运算·有符号·位翻译·IEEE754",
+    description: "BigInt 大整数四则 · 2–36 进制输入/输出",
     categoryId: "life",
     iconEmoji: "🔢",
     keywords: ["radix","calc","进制计算器"],

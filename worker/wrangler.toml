@@ -1,0 +1,20 @@
+name = "online-toolbox-stats"
+main = "src/index.js"
+compatibility_date = "2026-11-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "online-toolbox-stats"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[[kv_namespaces]]
+binding = "THROTTLE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[vars]
+# 站点 Origin；POST /events 只接受该 Origin（缺 Origin 或不匹配一律 403，缺失该配置同样 fail-closed）
+ALLOWED_ORIGIN = "https://online-toolbox-rosy.vercel.app"
+
+[triggers]
+# 每日清理 90 天前的事件流水
+crons = ["17 3 * * *"]

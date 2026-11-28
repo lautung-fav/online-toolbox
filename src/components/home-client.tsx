@@ -22,6 +22,8 @@ import {
 import { categories } from "@/data/categories";
 import type { ToolDefinition } from "@/data/types";
 import { isSearchShortcut } from "@/lib/keyboard";
+import { sortToolsByPopularity } from "@/lib/popular-tools";
+import type { PopularityIndex } from "@/lib/popular-tools";
 import { toolRegistry } from "@/lib/tool-registry";
 import { toggleId } from "@/lib/tool-utils";
 import { ToolIcon } from "./icon";
@@ -69,7 +71,7 @@ function ToolCard({
   );
 }
 
-export function HomeClient() {
+export function HomeClient({ popularity = null }: { popularity?: PopularityIndex | null }) {
   const router = useRouter();
   const searchRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -140,13 +142,15 @@ export function HomeClient() {
   const favoriteTools = favoriteIds.map((id) => toolById.get(id)).filter((tool): tool is ToolDefinition => Boolean(tool));
   const filteredTools = useMemo(() => {
     const normalizedQuery = query.trim().toLocaleLowerCase("zh-CN");
-    return toolItems.filter((tool) => {
+    const matches = toolItems.filter((tool) => {
       const matchesCategory = activeCategory === "all" || tool.category === activeCategory;
       const matchesView = viewMode === "all" || (viewMode === "favorites" ? favoriteIds.includes(tool.id) : recentIds.includes(tool.id));
       const matchesQuery = !normalizedQuery || [tool.title, tool.description, tool.categoryLabel, ...tool.keywords].join(" ").toLocaleLowerCase("zh-CN").includes(normalizedQuery);
       return matchesCategory && matchesView && matchesQuery;
     });
-  }, [activeCategory, favoriteIds, query, recentIds, toolItems, viewMode]);
+    // Browsing views follow aggregate popularity; favorites/recency keep their own order.
+    return viewMode === "all" ? sortToolsByPopularity(matches, popularity) : matches;
+  }, [activeCategory, favoriteIds, popularity, query, recentIds, toolItems, viewMode]);
   const recommendationTools = ["image-convert", "base64", "calculator", "regex", "bmi"].map((id) => toolById.get(id)).filter((tool): tool is ToolDefinition => Boolean(tool));
   const rotatedRecommendations = recommendationTools.map((_, index) => recommendationTools[(index + recommendationOffset) % recommendationTools.length]);
   const visibleTools = showAll || query || activeCategory !== "all" || viewMode !== "all" ? filteredTools : filteredTools.slice(0, 8);

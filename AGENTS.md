@@ -4,7 +4,7 @@
 
 This repository contains the Chinese online-toolbox MVP. The production app is the Next.js App Router application at the repository root. `prototype/` is the accepted visual and interaction handoff; keep it available for comparison and do not treat its demo catalog as production data.
 
-The app includes home, category, search, and tool-detail pages plus theme switching. The catalog mirrors a public directory snapshot plus locally added categories (for example electronics); the authoritative tool and per-category totals are asserted in `src/lib/tool-registry.test.ts`. `ToolDefinition.coverage` must distinguish full, partial, and catalog-only execution instead of overstating support. Tools process user text and files in the browser only. Do not add login, a database, a CMS, a business API, analytics payloads containing user input, or a silent upload fallback.
+The app includes home, category, search, and tool-detail pages plus theme switching. The catalog mirrors a public directory snapshot plus locally added categories (for example electronics); the authoritative tool and per-category totals are asserted in `src/lib/tool-registry.test.ts`. `ToolDefinition.coverage` must distinguish full, partial, and catalog-only execution instead of overstating support. Tools process user text and files in the browser only. Do not add login, a database, a CMS, a business API, analytics payloads containing user input, or a silent upload fallback. The single deliberate exception is the popular-tools stats worker in `worker/` (Cloudflare Worker + D1), which stores only anonymous aggregate usage events (tool slug + timestamp); the IP feeds a 60-second rate-limit key that auto-expires and is never persisted — never user input or other personal data (see `docs/adr/0002-cloudflare-worker-popular-tools.md`).
 
 ## Architecture rules
 
@@ -49,7 +49,7 @@ The first 15 tools must work without a network request carrying the original inp
 
 ## Deployment
 
-The root app is deployed to Vercel with framework-managed Next.js SSR/static generation. Vercel may render pages, but no tool input is sent to Vercel. Never commit `.env` files, Vercel tokens, or generated `.vercel/` state.
+The root app is deployed to Vercel with framework-managed Next.js SSR/static generation. Vercel may render pages, but no tool input is sent to Vercel. The popular-tools stats worker (`worker/`) deploys separately to Cloudflare Workers (`npx wrangler deploy`, see `worker/README.md`) and is read by the app through `NEXT_PUBLIC_STATS_URL`. Never commit `.env` files, Vercel tokens, or generated `.vercel/` state.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
