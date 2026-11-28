@@ -1203,10 +1203,11 @@ export const expandedToolSeeds = [
   {
     slug: "unit",
     title: "单位换算",
-    description: "长度 · SI 词头换算",
+    // lautung/online-toolbox#26：恢复多类别口径，类别顺序与 lib/unit-convert 注册表严格一致。
+    description: "长度/面积/体积/质量/温度/速度/压力/功率/能量/密度/数据量 11 类互转 · SI 词头换算",
     categoryId: "life",
     iconEmoji: "📐",
-    keywords: ["unit","单位换算"],
+    keywords: ["unit","单位换算","单位转换","长度换算","温度换算","压力换算","功率换算","数据量换算"],
   },
   {
     slug: "time-calc",
