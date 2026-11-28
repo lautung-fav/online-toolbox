@@ -282,3 +282,14 @@ a { color: inherit; text-decoration: none; }
 :root[data-theme="dark"] .tok-str { color: #7fc799; }
 :root[data-theme="dark"] .tok-num { color: #e8a15c; }
 :root[data-theme="dark"] .tok-bool, :root[data-theme="dark"] .tok-null { color: #56c2b8; }
+
+/* ticket #21b：正则高亮预览（输入侧）——整匹配底色沿用 #19 mark 风格，捕获组按组序号 4 色循环叠加 */
+.regex-match-hl { color: inherit; background: var(--blue-soft); border-radius: 3px; }
+.regex-group-hl-1 { background: #ffe3e3; }
+.regex-group-hl-2 { background: #fff3c4; }
+.regex-group-hl-3 { background: #d3f9d8; }
+.regex-group-hl-4 { background: #e5dbff; }
+:root[data-theme="dark"] .regex-group-hl-1 { background: #5c2f2b; }
+:root[data-theme="dark"] .regex-group-hl-2 { background: #5a4a17; }
+:root[data-theme="dark"] .regex-group-hl-3 { background: #1d5233; }
+:root[data-theme="dark"] .regex-group-hl-4 { background: #473580; }

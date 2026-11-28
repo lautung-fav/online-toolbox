@@ -33,8 +33,9 @@ import {
   parseJson,
   parseNdjson,
   parseUrlReference,
-  regexHighlightSegments,
+  regexHighlightTree,
   relativeTimestamp,
+  type RegexHighlightNode,
   renderAsciiTable,
   runRegexPro,
   schemaToTypeScript,
@@ -163,16 +164,98 @@ describe("expanded tool utilities overlap gaps (ticket #19)", () => {
     expect(testRegex("a", "g", "aa")).toMatchObject({ flags: "g", matches: [{ value: "a", index: 0 }, { value: "a", index: 1 }] });
   });
 
-  it("builds highlight segments aligned with regex matches", () => {
-    const { matches } = testRegex("\\d+", "g", "a12b3");
-    expect(regexHighlightSegments("a12b3", matches)).toEqual([
-      { text: "a", matched: false },
-      { text: "12", matched: true },
-      { text: "b", matched: false },
-      { text: "3", matched: true },
+  // ticket #21b：正则高亮预览改用树结构（整匹配 + 捕获组偏移），替换 #19 的平面分段 regexHighlightSegments。
+  it("annotates each regex match with the input offsets of its capture groups (ticket #21b)", () => {
+    const { matches } = testRegex("(工具)(箱|包)", "g", "工具箱和工具包");
+    expect(matches[0].groupRanges).toEqual([{ index: 1, start: 0, end: 2 }, { index: 2, start: 2, end: 3 }]);
+    expect(matches[1].groupRanges).toEqual([{ index: 1, start: 4, end: 6 }, { index: 2, start: 6, end: 7 }]);
+    expect(testRegex("a", "g", "aa").matches[0].groupRanges).toEqual([]);
+  });
+
+  it("keeps unmatched capture groups out of groupRanges and aligns named groups (ticket #21b)", () => {
+    const { matches } = testRegex("(a)|(b)", "g", "ab");
+    expect(matches[0].captures).toEqual(["a", undefined]);
+    expect(matches[0].groupRanges).toEqual([{ index: 1, start: 0, end: 1 }]);
+    expect(matches[1].groupRanges).toEqual([{ index: 2, start: 1, end: 2 }]);
+    const named = testRegex("(?<year>\\d{4})-(?<month>\\d{2})", "", "2026-11");
+    expect(named.matches[0].groupRanges).toEqual([{ index: 1, start: 0, end: 4 }, { index: 2, start: 5, end: 7 }]);
+    expect(testRegex("a", "dg", "aa").matches[0].groupRanges).toEqual([]);
+  });
+
+  it("builds a highlight tree with whole matches, capture groups and plain gaps (ticket #21b)", () => {
+    const { matches } = testRegex("(工具)(箱|包)", "g", "工具箱和工具包");
+    expect(regexHighlightTree("工具箱和工具包", matches)).toEqual([
+      {
+        text: "工具箱",
+        kind: "match",
+        children: [
+          { text: "工具", kind: "group", groupIndex: 1 },
+          { text: "箱", kind: "group", groupIndex: 2 },
+        ],
+      },
+      { text: "和", kind: "plain" },
+      {
+        text: "工具包",
+        kind: "match",
+        children: [
+          { text: "工具", kind: "group", groupIndex: 1 },
+          { text: "包", kind: "group", groupIndex: 2 },
+        ],
+      },
     ]);
-    expect(regexHighlightSegments("abc", [])).toEqual([{ text: "abc", matched: false }]);
-    expect(regexHighlightSegments("", testRegex("x", "g", "").matches).some((segment) => segment.matched)).toBe(false);
+    expect(regexHighlightTree("abc", [])).toEqual([{ text: "abc", kind: "plain" }]);
+  });
+
+  it("nests capture groups recursively and keeps match-internal plain parts (ticket #21b)", () => {
+    const { matches } = testRegex("((a)(b))c", "g", "abcXabc");
+    const nestedChildren = [
+      {
+        text: "ab",
+        kind: "group",
+        groupIndex: 1,
+        children: [
+          { text: "a", kind: "group", groupIndex: 2 },
+          { text: "b", kind: "group", groupIndex: 3 },
+        ],
+      },
+      { text: "c", kind: "plain" },
+    ];
+    expect(regexHighlightTree("abcXabc", matches)).toEqual([
+      { text: "abc", kind: "match", children: nestedChildren },
+      { text: "X", kind: "plain" },
+      { text: "abc", kind: "match", children: nestedChildren },
+    ]);
+  });
+
+  it("keeps the tree lossless, skips empty matches, and degrades without group ranges (ticket #21b)", () => {
+    const joinNodes = (nodes: RegexHighlightNode[]): string => nodes.map((node) => (node.children ? joinNodes(node.children) : node.text)).join("");
+    const collectGroupIndexes = (nodes: RegexHighlightNode[]): number[] =>
+      nodes.flatMap((node) => (node.kind === "group" ? [node.groupIndex as number, ...collectGroupIndexes(node.children ?? [])] : collectGroupIndexes(node.children ?? [])));
+    const input = "箱a12b3箱🙂箱";
+    const { matches } = testRegex("(\\d+)|(箱)|(🙂)", "g", input);
+    const tree = regexHighlightTree(input, matches);
+    expect(joinNodes(tree)).toBe(input);
+    expect(tree.filter((node) => node.kind === "match").every((node) => node.groupIndex === undefined)).toBe(true);
+    expect(collectGroupIndexes(tree)).toEqual([2, 1, 1, 2, 3, 2]);
+    expect(regexHighlightTree("ab", testRegex("x*", "g", "ab").matches)).toEqual([{ text: "ab", kind: "plain" }]);
+    expect(regexHighlightTree("", testRegex("x", "g", "").matches)).toEqual([]);
+    expect(regexHighlightTree("ab", [{ value: "ab", index: 0, captures: ["ab"], namedCaptures: {}, groupRanges: [] }])).toEqual([{ text: "ab", kind: "match" }]);
+  });
+
+  it("keeps zero-distance nested groups (identical ranges) visible in the tree (ticket #21b)", () => {
+    const { matches } = testRegex("工(具)((箱|包))", "g", "工具箱");
+    expect(matches[0].groupRanges).toEqual([{ index: 1, start: 1, end: 2 }, { index: 2, start: 2, end: 3 }, { index: 3, start: 2, end: 3 }]);
+    expect(regexHighlightTree("工具箱", matches)).toEqual([
+      {
+        text: "工具箱",
+        kind: "match",
+        children: [
+          { text: "工", kind: "plain" },
+          { text: "具", kind: "group", groupIndex: 1 },
+          { text: "箱", kind: "group", groupIndex: 2, children: [{ text: "箱", kind: "group", groupIndex: 3 }] },
+        ],
+      },
+    ]);
   });
 
   it("formats JSON with a configurable indent and keeps compact mode unchanged", () => {

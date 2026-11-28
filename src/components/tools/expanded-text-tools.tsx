@@ -1,11 +1,12 @@
 "use client";
 
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo, useState, type ReactNode } from "react";
 import { Eraser, Plus } from "@phosphor-icons/react";
 import {
   DEFAULT_SNOWFLAKE_EPOCH,
   type CaseConvertMode,
   type HashAlgorithm,
+  type RegexHighlightNode,
   type TimestampUnit,
   base64ToBytes,
   bytesToBase64,
@@ -37,7 +38,7 @@ import {
   parseJson,
   parseNdjson,
   parseUrlReference,
-  regexHighlightSegments,
+  regexHighlightTree,
   relativeTimestamp,
   renderAsciiTable,
   runRegexPro,
@@ -427,6 +428,18 @@ function RegexMatches({ matches }: { matches: ReturnType<typeof testRegex>["matc
   return <div className="match-list">{matches.map((match, index) => <div className="match-item" key={`${match.index}-${index}`}><strong>{match.value || "（空匹配）"}</strong><span> · 位置 {match.index}</span>{match.captures.length > 0 && <small>捕获组：{JSON.stringify(match.captures)}</small>}</div>)}</div>;
 }
 
+// ticket #21b：高亮树递归渲染（整匹配 mark + 捕获组按组序号 4 色循环），嵌套组由 DOM 层级自然叠加，未参与匹配的组不产生节点。
+function renderRegexHighlightNode(node: RegexHighlightNode, key: string): ReactNode {
+  const content = node.children ? node.children.map((child, index) => renderRegexHighlightNode(child, `${key}-${index}`)) : node.text;
+  if (node.kind === "plain") return <Fragment key={key}>{node.text}</Fragment>;
+  if (node.kind === "match") return <mark className="regex-match-hl" key={key}>{content}</mark>;
+  return <span className={`regex-group-hl-${((node.groupIndex ?? 1) - 1) % 4 + 1}`} key={key}>{content}</span>;
+}
+
+function RegexHighlightPreview({ nodes }: { nodes: RegexHighlightNode[] }) {
+  return <div className="result-box" style={{ wordBreak: "break-all" }}>{nodes.map((node, index) => renderRegexHighlightNode(node, `hl-${index}`))}</div>;
+}
+
 function RegexTool() {
   const [pattern, setPattern] = useState("工具(箱|包)");
   const [flags, setFlags] = useState("g");
@@ -435,9 +448,9 @@ function RegexTool() {
     try { return { value: testRegex(pattern, flags, input), error: "" }; } catch (cause) { return { value: null, error: errorMessage(cause, "正则表达式无效。") }; }
   }, [flags, input, pattern]);
   const resultText = tested.value?.matches.map((match) => match.value).join("\n") ?? "";
-  // ticket #19：匹配文本高亮预览 + 2000 条上限提示（对齐本地版 span.match-hl 与 guard）。
-  const segments = useMemo(() => (tested.value ? regexHighlightSegments(input, tested.value.matches) : []), [input, tested.value]);
-  return <div className="tool-workspace-grid"><div className="tool-panel"><div className="field-grid"><div><ToolLabel htmlFor="expanded-regex-pattern">表达式</ToolLabel><input className="tool-input" id="expanded-regex-pattern" onChange={(event) => setPattern(event.target.value)} value={pattern} /></div><div><ToolLabel htmlFor="expanded-regex-flags">Flags</ToolLabel><input className="tool-input" id="expanded-regex-flags" onChange={(event) => setFlags(event.target.value)} value={flags} /></div></div><ToolLabel htmlFor="expanded-regex-input">测试文本</ToolLabel><textarea className="tool-textarea" id="expanded-regex-input" onChange={(event) => setInput(event.target.value)} value={input} />{tested.error && <ToolError>{tested.error}</ToolError>}<p>默认自动加入 g 以展示全部匹配；输入变化后结果实时更新。</p></div><div className="tool-panel"><ToolLabel>匹配结果（{tested.value?.matches.length ?? 0}{tested.value?.capped ? "，已达上限 2000，超出部分未显示" : ""}）</ToolLabel>{segments.length > 0 && <div className="result-box" style={{ wordBreak: "break-all" }}>{segments.map((segment, index) => segment.matched ? <mark key={`${segment.text}-${index}`} style={{ background: "var(--blue-soft)", color: "inherit", borderRadius: 3 }}>{segment.text}</mark> : <span key={`${segment.text}-${index}`}>{segment.text}</span>)}</div>}{tested.value && <RegexMatches matches={tested.value.matches} />}<ResultActions filename="regex-matches.txt" value={resultText} /></div></div>;
+  // ticket #21b：高亮预览从结果面板移到输入侧（textarea 下方），实时更新；保留 #19 的 2000 条上限行为。
+  const highlightTree = useMemo(() => (tested.value ? regexHighlightTree(input, tested.value.matches) : []), [input, tested.value]);
+  return <div className="tool-workspace-grid"><div className="tool-panel"><div className="field-grid"><div><ToolLabel htmlFor="expanded-regex-pattern">表达式</ToolLabel><input className="tool-input" id="expanded-regex-pattern" onChange={(event) => setPattern(event.target.value)} value={pattern} /></div><div><ToolLabel htmlFor="expanded-regex-flags">Flags</ToolLabel><input className="tool-input" id="expanded-regex-flags" onChange={(event) => setFlags(event.target.value)} value={flags} /></div></div><ToolLabel htmlFor="expanded-regex-input">测试文本</ToolLabel><textarea className="tool-textarea" id="expanded-regex-input" onChange={(event) => setInput(event.target.value)} value={input} />{!tested.error && input ? <><ToolLabel>匹配高亮</ToolLabel><RegexHighlightPreview nodes={highlightTree} /></> : null}{tested.error && <ToolError>{tested.error}</ToolError>}<p>默认自动加入 g 以展示全部匹配；输入变化后高亮与结果实时更新。</p></div><div className="tool-panel"><ToolLabel>匹配结果（{tested.value?.matches.length ?? 0}{tested.value?.capped ? "，已达上限 2000，超出部分未显示" : ""}）</ToolLabel>{tested.value && <RegexMatches matches={tested.value.matches} />}<ResultActions filename="regex-matches.txt" value={resultText} /></div></div>;
 }
 
 function RegexProTool() {
