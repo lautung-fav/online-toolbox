@@ -4,7 +4,6 @@ import { Fragment, useMemo, useState } from "react";
 import { Eraser, Plus } from "@phosphor-icons/react";
 import {
   DEFAULT_SNOWFLAKE_EPOCH,
-  HTTP_METHOD_REFERENCES,
   type CaseConvertMode,
   type HashAlgorithm,
   type TimestampUnit,
@@ -32,7 +31,6 @@ import {
   md5Hex,
   jsonHighlightTokens,
   jsonToSchema,
-  lookupHttpStatus,
   parseChmodMode,
   parseDelimitedText,
   parseJson,
@@ -43,11 +41,11 @@ import {
   renderAsciiTable,
   runRegexPro,
   schemaToTypeScript,
-  searchHttpReference,
   testRegex,
   timestampToDetails,
   transformUrlText,
 } from "@/lib/expanded-tool-utils";
+import { HTTP_METHOD_REFERENCES, lookupHttpStatus, searchHttpReference } from "@/lib/http-reference";
 import { CopyButton, DownloadButton, FilePicker, ToolError, ToolLabel, ToolSuccess, copyText } from "./shared";
 
 export const EXPANDED_TOOL_IDS = [

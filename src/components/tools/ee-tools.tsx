@@ -6,10 +6,8 @@ import {
   EE_FORMULA_NOTES,
   EE_FORMULA_ROWS,
   escapeHtmlEntities,
-  filterHttpCodes,
   formatPercent,
   formatSI,
-  HTTP_CODES,
   RC_TAU_TABLE,
   solveAwg,
   solveBigint,
@@ -45,6 +43,7 @@ import {
   type Timer555Inputs,
   type Timer555Mode,
 } from "@/lib/ee-utils";
+import { filterHttpCodes, HTTP_STATUS_REFERENCES } from "@/lib/http-reference";
 import { CopyButton, ToolError, ToolLabel } from "./shared";
 
 export const EE_TOOL_IDS = [
@@ -1308,7 +1307,7 @@ function HttpStatusCodesTool() {
         placeholder="如 404 / redirect / 重定向"
         value={query}
       />
-      <p>当前显示 {list.length} / {HTTP_CODES.length} 条。覆盖 1xx–5xx 常用状态码，支持按状态码数字、英文短语或中文说明筛选（大小写不敏感）。</p>
+      <p>当前显示 {list.length} / {HTTP_STATUS_REFERENCES.length} 条。覆盖 1xx–5xx 常用状态码，支持按状态码数字、英文短语、分类或中文说明筛选（大小写不敏感）。</p>
       {list.length ? (
         <div className="resource-table-wrap">
           <table className="resource-table">
@@ -1316,11 +1315,11 @@ function HttpStatusCodesTool() {
               <tr><th>状态码</th><th>短语</th><th>说明</th></tr>
             </thead>
             <tbody>
-              {list.map(([code, phrase, description]) => (
-                <tr key={code}>
-                  <td>{code}</td>
-                  <td>{phrase}</td>
-                  <td style={{ whiteSpace: "normal" }}>{description}</td>
+              {list.map((entry) => (
+                <tr key={entry.code}>
+                  <td>{entry.code}</td>
+                  <td>{entry.phrase}</td>
+                  <td style={{ whiteSpace: "normal" }}>{entry.description}</td>
                 </tr>
               ))}
             </tbody>

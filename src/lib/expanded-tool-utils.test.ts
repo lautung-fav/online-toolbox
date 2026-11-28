@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { lookupHttpStatus, searchHttpReference } from "./http-reference";
 import {
   DEFAULT_SNOWFLAKE_EPOCH,
   bytesToBase64,
@@ -26,7 +27,6 @@ import {
   md5Hex,
   jsonHighlightTokens,
   jsonToSchema,
-  lookupHttpStatus,
   parseChmodMode,
   parseDelimitedText,
   parseJson,
@@ -37,7 +37,6 @@ import {
   renderAsciiTable,
   runRegexPro,
   schemaToTypeScript,
-  searchHttpReference,
   testRegex,
   timestampToDetails,
   transformUrlText,
