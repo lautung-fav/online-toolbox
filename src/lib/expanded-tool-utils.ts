@@ -556,6 +556,16 @@ export function md5Hex(input: string): string {
   return md5Bytes(new TextEncoder().encode(input));
 }
 
+// ticket #23：HMAC（WebCrypto subtle.sign），key/message 均按 UTF-8 编码；算法限 SHA 家族（WebCrypto 无 MD5-HMAC）。
+export async function hmacHex(algorithm: HashAlgorithm, key: string, message: string): Promise<string> {
+  const runtimeCrypto = globalThis.crypto;
+  if (!runtimeCrypto?.subtle) throw new Error("当前浏览器不支持 Web Crypto，无法计算 HMAC。");
+  const encoder = new TextEncoder();
+  const cryptoKey = await runtimeCrypto.subtle.importKey("raw", encoder.encode(key), { name: "HMAC", hash: algorithm }, false, ["sign"]);
+  const signature = await runtimeCrypto.subtle.sign("HMAC", cryptoKey, encoder.encode(message));
+  return Array.from(new Uint8Array(signature), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
 export function generateUuidV4(count = 1): string[] {
   if (!Number.isInteger(count) || count < 1 || count > 100) throw new Error("生成数量必须是 1 到 100 之间的整数。");
   const runtimeCrypto = globalThis.crypto;

@@ -24,6 +24,7 @@ import {
   generateMockData,
   generateUuidV4,
   hashText,
+  hmacHex,
   md5Hex,
   jsonHighlightTokens,
   jsonToSchema,
@@ -252,5 +253,28 @@ describe("json highlight tokens (ticket #21a)", () => {
       { text: '"empty":', kind: "key" },
     ]);
     expect(jsonHighlightTokens("not json at all")).toEqual([{ text: "not json at all", kind: "plain" }]);
+  });
+});
+
+// ticket #23 hash 补缺：HMAC（WebCrypto subtle.sign，SHA-1/256/384/512；WebCrypto 无 MD5-HMAC）
+describe("expanded tool utilities HMAC (ticket #23)", () => {
+  it("reproduces RFC 4231 test vectors for HMAC-SHA-1/256", async () => {
+    const blockKey = String.fromCharCode(0x0b).repeat(20);
+    expect(await hmacHex("SHA-256", blockKey, "Hi There")).toBe("b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7");
+    expect(await hmacHex("SHA-256", "Jefe", "what do ya want for nothing?")).toBe("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+    expect(await hmacHex("SHA-1", "Jefe", "what do ya want for nothing?")).toBe("effcdf6ae5eb2fa2d27416d5f184df9c259a7c79");
+  });
+
+  it("matches node:crypto HMAC for all supported algorithms with UTF-8 key and message", async () => {
+    const { createHmac } = await import("node:crypto");
+    const key = "s3cret-密钥";
+    const message = "工具箱 · browser-local";
+    for (const algorithm of ["SHA-1", "SHA-256", "SHA-384", "SHA-512"] as const) {
+      expect(await hmacHex(algorithm, key, message)).toBe(createHmac(algorithm.toLowerCase(), key).update(message, "utf8").digest("hex"));
+    }
+  });
+
+  it("rejects an empty HMAC key per the WebCrypto spec", async () => {
+    await expect(hmacHex("SHA-256", "", "message")).rejects.toThrow();
   });
 });
