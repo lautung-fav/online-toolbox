@@ -2,7 +2,7 @@
 
 ## Product boundary
 
-This repository contains the Chinese online-toolbox MVP. The production app is the Next.js App Router application at the repository root. `prototype/` is the accepted visual and interaction handoff; keep it available for comparison and do not treat its demo catalog as production data.
+This repository contains the Chinese online-toolbox MVP. The production app is the Next.js App Router application at the repository root.
 
 The app includes home, category, search, and tool-detail pages plus theme switching. The catalog mirrors a public directory snapshot plus locally added categories (for example electronics); the authoritative tool and per-category totals are asserted in `src/lib/tool-registry.test.ts`. `ToolDefinition.coverage` must distinguish full, partial, and catalog-only execution instead of overstating support. Tools process user text and files in the browser only. Do not add login, a database, a CMS, a business API, analytics payloads containing user input, or a silent upload fallback. The single deliberate exception is the popular-tools stats worker in `worker/` (Cloudflare Worker + D1), which stores only anonymous aggregate usage events (tool slug + timestamp); the IP feeds a 60-second rate-limit key that auto-expires and is never persisted — never user input or other personal data (see `docs/adr/0002-cloudflare-worker-popular-tools.md`).
 
@@ -17,7 +17,7 @@ The app includes home, category, search, and tool-detail pages plus theme switch
 
 ## Visual rules
 
-The approved reference is `prototype/qa-comparison.png` and the implementation reference is `prototype/qa-implementation.png`. Preserve the prototype's clean blue, white, and slate visual system, generous spacing, sidebar/header composition, tool rows, recommendation panel, and responsive behavior. Do not invent a competing visual direction. Use the existing Phosphor icon family.
+Preserve the clean blue, white, and slate visual system, generous spacing, sidebar/header composition, tool rows, recommendation panel, and responsive behavior. Do not invent a competing visual direction. Use the existing Phosphor icon family.
 
 ## Workflow
 
@@ -39,8 +39,6 @@ npm run lint
 npm test
 npm run build
 npm run start
-npm run build:prototype
-npm run test:prototype
 ```
 
 ## Privacy acceptance criteria
@@ -50,6 +48,20 @@ The first 15 tools must work without a network request carrying the original inp
 ## Deployment
 
 The root app is deployed to Cloudflare Workers via `@opennextjs/cloudflare` (`npm run deploy`; requires Next >= 16.4.5, ISR incremental cache on KV + DO queue — see `docs/adr/0003-cloudflare-workers-migration.md`). Vercel is no longer used. The popular-tools stats worker (`worker/`) deploys separately (`npx wrangler deploy --config worker/wrangler.toml`, see `worker/README.md`) and is read by the app through `NEXT_PUBLIC_STATS_URL`; `NEXT_PUBLIC_*` values are build-time inlined. Never commit `.env` files, or generated `.vercel/` / `.wrangler/` / `.open-next/` state.
+
+## Agent skills
+
+### Issue tracker
+
+Issues 以 GitHub issue 记录在 `lautung/online-toolbox`，详见 `docs/agents/issue-tracker.md`。
+
+### Triage labels
+
+五个默认规范标签：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`，详见 `docs/agents/triage-labels.md`。
+
+### Domain docs
+
+产品术语见 `CONTEXT.md`（或按需创建的 `GLOSSARY.md`），架构决策见 `docs/adr/`，详见 `docs/agents/domain.md`。
 
 <!-- BEGIN:nextjs-agent-rules -->
 

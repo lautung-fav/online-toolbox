@@ -11,7 +11,6 @@ export default defineConfig([
     ".wrangler/**",
     "out/**",
     "coverage/**",
-    "prototype/**",
     "next-env.d.ts",
   ]),
 ]);
