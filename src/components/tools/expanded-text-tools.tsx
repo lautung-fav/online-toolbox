@@ -36,13 +36,11 @@ import {
   jsonHighlightTokens,
   jsonToSchema,
   parseChmodMode,
-  parseDelimitedText,
   parseJson,
   parseNdjson,
   parseUrlReference,
   regexHighlightTree,
   relativeTimestamp,
-  renderAsciiTable,
   runRegexPro,
   schemaToTypeScript,
   testRegex,
@@ -51,39 +49,6 @@ import {
 } from "@/lib/expanded-tool-utils";
 import { HTTP_METHOD_REFERENCES, lookupHttpStatus, searchHttpReference } from "@/lib/http-reference";
 import { CopyButton, DownloadButton, FilePicker, ToolError, ToolLabel, ToolSuccess, copyText, formatFileName } from "./shared";
-
-export const EXPANDED_TOOL_IDS = [
-  "json",
-  "ndjson",
-  "json-diff",
-  "json-to-schema",
-  "schema-to-ts",
-  "url-encode",
-  "url-parse",
-  "unicode",
-  "wordcount",
-  "text-dedup",
-  "morse",
-  "case-convert",
-  "hash",
-  "uuid-gen",
-  "timestamp",
-  "jwt",
-  "regex",
-  "regex-pro",
-  "base64-file",
-  "mock-data",
-  "ascii-table",
-  "chmod-calc",
-  "snowflake",
-  "http-ref",
-] as const;
-
-type ExpandedToolId = (typeof EXPANDED_TOOL_IDS)[number];
-
-function isExpandedToolId(toolId: string): toolId is ExpandedToolId {
-  return (EXPANDED_TOOL_IDS as readonly string[]).includes(toolId);
-}
 
 function errorMessage(cause: unknown, fallback: string): string {
   return cause instanceof Error ? cause.message : fallback;
@@ -112,12 +77,10 @@ function UnsupportedTool({ toolId }: { toolId: string }) {
   return <div className="tool-panel">
     <h3>此独立模块暂未覆盖「{toolId || "空 toolId"}」</h3>
     <ToolError>当前只实现文本与开发工具清单中的能力，没有为未覆盖的 toolId 伪造结果或页面。</ToolError>
-    <p>可挂载的 toolId：{EXPANDED_TOOL_IDS.join("、")}。</p>
   </div>;
 }
 
 export function ExpandedTextTools({ toolId }: { toolId: string }) {
-  if (!isExpandedToolId(toolId)) return <UnsupportedTool toolId={toolId} />;
   switch (toolId) {
     case "json": return <JsonTool />;
     case "ndjson": return <NdjsonTool />;
@@ -139,10 +102,10 @@ export function ExpandedTextTools({ toolId }: { toolId: string }) {
     case "regex-pro": return <RegexProTool />;
     case "base64-file": return <Base64FileTool />;
     case "mock-data": return <MockDataTool />;
-    case "ascii-table": return <AsciiTableTool />;
     case "chmod-calc": return <ChmodTool />;
     case "snowflake": return <SnowflakeTool />;
     case "http-ref": return <HttpReferenceTool />;
+    default: return <UnsupportedTool toolId={toolId} />;
   }
 }
 
@@ -550,16 +513,6 @@ function MockDataTool() {
     try { const values = generateMockData(schema, Math.min(100, Math.max(1, quantity))); setResult(JSON.stringify(values.length === 1 ? values[0] : values, null, 2)); setError(""); } catch (cause) { setResult(""); setError(errorMessage(cause, "Schema 无法生成 Mock 数据。")); }
   };
   return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-mock-schema">JSON Schema</ToolLabel><textarea className="tool-textarea" id="expanded-mock-schema" onChange={(event) => setSchema(event.target.value)} value={schema} /><ToolLabel htmlFor="expanded-mock-quantity">生成数量</ToolLabel><input className="tool-input" id="expanded-mock-quantity" max={100} min={1} onChange={(event) => setQuantity(Number(event.target.value))} type="number" value={quantity} /><div className="tool-actions"><button className="primary-button" onClick={run} type="button"><Plus size={16} /> 生成 Mock JSON</button></div>{error && <ToolError>{error}</ToolError>}<p>支持常见 type、enum、const、examples、oneOf/anyOf、数组边界和常见字符串 format。</p></div><div className="tool-panel"><ToolLabel>Mock 结果</ToolLabel><ResultBox placeholder="生成的示例 JSON 会显示在这里。" value={result} /><ResultActions filename="mock-data.json" mime="application/json;charset=utf-8" value={result} /></div></div>;
-}
-
-function AsciiTableTool() {
-  const [input, setInput] = useState("Name,Role\nAda,Developer\nGrace,Reviewer");
-  const [delimiter, setDelimiter] = useState(",");
-  const [hasHeader, setHasHeader] = useState(true);
-  const result = useMemo(() => {
-    try { return { value: renderAsciiTable(parseDelimitedText(input, delimiter), hasHeader), error: "" }; } catch (cause) { return { value: "", error: errorMessage(cause, "表格无法解析。") }; }
-  }, [delimiter, hasHeader, input]);
-  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel htmlFor="expanded-ascii-delimiter">分隔符</ToolLabel><select className="tool-select" id="expanded-ascii-delimiter" onChange={(event) => setDelimiter(event.target.value)} value={delimiter}><option value=",">逗号 CSV</option><option value="\t">Tab TSV</option><option value="|">竖线</option><option value=";">分号</option></select><ToolLabel htmlFor="expanded-ascii-input">表格数据</ToolLabel><textarea className="tool-textarea" id="expanded-ascii-input" onChange={(event) => setInput(event.target.value)} value={input} /><label><input checked={hasHeader} onChange={(event) => setHasHeader(event.target.checked)} type="checkbox" /> 第一行是表头</label>{result.error && <ToolError>{result.error}</ToolError>}</div><div className="tool-panel"><ToolLabel>ASCII 表格</ToolLabel><ResultBox placeholder="表格结果会实时显示。" value={result.value} /><ResultActions filename="table.txt" value={result.value} /></div></div>;
 }
 
 function ChmodTool() {

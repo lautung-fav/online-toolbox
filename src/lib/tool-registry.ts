@@ -1,4 +1,5 @@
 import { categories } from "@/data/categories";
+import { validateExecutorManifest } from "@/data/executor-manifest";
 import { toolDefinitions } from "@/data/tools";
 import type { CategoryId, ToolDefinition } from "@/data/types";
 
@@ -56,6 +57,12 @@ export function validateToolRegistry(registry: ToolRegistry = toolRegistry): str
       errors.push(`工具缺少页面或 SEO 文案: ${tool.slug}`);
     }
     if (tool.privacy !== "browser-local") errors.push(`工具不是本地处理: ${tool.slug}`);
+    if (tool.coverage === "catalog-only" && tool.executor !== "catalog") {
+      errors.push(`catalog-only 工具不能绑定执行分组: ${tool.slug} (${tool.executor})`);
+    }
+    if (tool.coverage !== "catalog-only" && tool.executor === "catalog") {
+      errors.push(`已接入工具必须绑定活跃执行分组: ${tool.slug}`);
+    }
   }
 
   for (const category of categories) {
@@ -63,6 +70,8 @@ export function validateToolRegistry(registry: ToolRegistry = toolRegistry): str
       errors.push(`分类没有工具: ${category.id}`);
     }
   }
+
+  errors.push(...validateExecutorManifest(slugs));
 
   return errors;
 }

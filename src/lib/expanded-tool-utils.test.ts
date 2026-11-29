@@ -33,14 +33,12 @@ import {
   jsonHighlightTokens,
   jsonToSchema,
   parseChmodMode,
-  parseDelimitedText,
   parseJson,
   parseNdjson,
   parseUrlReference,
   regexHighlightTree,
   relativeTimestamp,
   type RegexHighlightNode,
-  renderAsciiTable,
   runRegexPro,
   schemaToTypeScript,
   testRegex,
@@ -106,14 +104,12 @@ describe("expanded local tool utilities", () => {
     expect(runRegexPro("\\d+", "g", "a12 b3", "[$&]").replaced).toBe("a[12] b[3]");
   });
 
-  it("converts timestamps, mock schemas, delimited text, and ASCII tables", () => {
+  it("converts timestamps and generates mock schemas", () => {
     expect(timestampToDetails(0, "seconds")).toMatchObject({ iso: "1970-01-01T00:00:00.000Z", milliseconds: 0 });
     expect(dateToTimestamp("1970-01-01T00:00:00.000Z", "seconds")).toBe(0);
     const mock = generateMockData(JSON.stringify({ type: "object", properties: { id: { type: "integer", minimum: 1, maximum: 1 }, email: { type: "string", format: "email" }, active: { type: "boolean" } } }), 2, () => 0.75);
     expect(mock).toHaveLength(2);
     expect(mock[0]).toMatchObject({ id: 1, email: "user7500@example.com", active: true });
-    expect(parseDelimitedText('name,\"note, with comma\"\nAda,ok')).toEqual([["name", "note, with comma"], ["Ada", "ok"]]);
-    expect(renderAsciiTable([["Name", "Age"], ["Ada", "37"]])).toBe("+------+-----+\n| Name | Age |\n+======+=====+\n| Ada  | 37  |\n+------+-----+");
   });
 
   it("round-trips chmod and decodes Snowflake fields", () => {

@@ -1,22 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { ArrowRight, Calculator, CalendarBlank, Percent } from "@phosphor-icons/react";
-import type { ToolExecutorId } from "@/data/types";
-import { addDays, bmiLabel, calculateBmi, calculatePercentage, differenceInDays } from "@/lib/tool-utils";
+import { ArrowRight, Calculator, CalendarBlank } from "@phosphor-icons/react";
+import { addDays, bmiLabel, calculateBmi, differenceInDays } from "@/lib/tool-utils";
 import { ToolError, ToolLabel } from "./shared";
 
-export function LifeTools({ executor }: { executor: Extract<ToolExecutorId, "percentage" | "bmi" | "date-calculator"> }) {
-  if (executor === "percentage") return <PercentageCalculator />;
-  if (executor === "bmi") return <BmiCalculator />;
+export function LifeTools({ toolId }: { toolId: string }) {
+  if (toolId === "bmi") return <BmiCalculator />;
   return <DateCalculator />;
-}
-
-function PercentageCalculator() {
-  const [base, setBase] = useState(240);
-  const [percentage, setPercentage] = useState(15);
-  const result = useMemo(() => calculatePercentage(base, percentage), [base, percentage]);
-  return <div className="tool-workspace-grid"><div className="tool-panel"><div className="field-grid"><div><ToolLabel htmlFor="percentage-base">数值</ToolLabel><input className="tool-input" id="percentage-base" onChange={(event) => setBase(Number(event.target.value))} type="number" value={base} /></div><div><ToolLabel htmlFor="percentage-value">百分比</ToolLabel><input className="tool-input" id="percentage-value" onChange={(event) => setPercentage(Number(event.target.value))} type="number" value={percentage} /></div></div><div className="tool-actions"><button className="primary-button" type="button"><Percent size={16} /> 计算</button></div></div><div className="tool-panel"><ToolLabel>计算结果</ToolLabel><div className="result-box"><strong style={{ fontSize: 24 }}>{result.toLocaleString("zh-CN")}</strong><br />{base} 的 {percentage}% 是 {result.toLocaleString("zh-CN")}</div><div className="tool-note"><Percent size={15} /> 支持负数和小数。</div></div></div>;
 }
 
 function BmiCalculator() {

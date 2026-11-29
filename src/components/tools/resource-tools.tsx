@@ -3,8 +3,6 @@
 import { useMemo, useState } from "react";
 import { CopyButton, ToolLabel } from "./shared";
 
-type ResourceToolId = "cn-mirrors" | "cn-dns" | "http-headers" | "cn-ntp" | "ports" | "llm-api";
-
 const mirrors = [
   ["pip", "python -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple package"],
   ["npm", "npm config set registry https://registry.npmmirror.com"],
@@ -34,7 +32,7 @@ const ntp = [
 const ports = [[22, "SSH", "远程管理"], [53, "DNS", "域名解析"], [80, "HTTP", "网页"], [443, "HTTPS", "加密网页"], [3306, "MySQL", "数据库"], [5432, "PostgreSQL", "数据库"], [6379, "Redis", "缓存"], [8080, "HTTP Alt", "开发服务"], [27017, "MongoDB", "数据库"]] as const;
 const models = [["OpenAI", "GPT-5", "文本/视觉/工具"], ["Anthropic", "Claude", "文本/视觉/工具"], ["Google", "Gemini", "文本/视觉"], ["DeepSeek", "DeepSeek-V3", "文本/推理"], ["阿里云", "Qwen", "文本/视觉/工具"], ["月之暗面", "Kimi", "文本/长上下文"]] as const;
 
-export function ResourceTools({ toolId }: { toolId: ResourceToolId }) {
+export function ResourceTools({ toolId }: { toolId: string }) {
   if (toolId === "cn-mirrors") return <MirrorTool />;
   if (toolId === "cn-dns") return <DnsTool />;
   if (toolId === "http-headers") return <SearchTable title="HTTP 头速查" columns={["名称", "说明", "示例"]} rows={headers} />;

@@ -3,9 +3,7 @@
 import { useMemo, useState } from "react";
 import { CopyButton, ToolLabel } from "./shared";
 
-type CssToolId = "css-gradient" | "css-shadow" | "css-bezier" | "css-radius" | "css-clip-path" | "css-flexbox";
-
-export function CssTools({ toolId }: { toolId: CssToolId }) {
+export function CssTools({ toolId }: { toolId: string }) {
   if (toolId === "css-gradient") return <GradientTool />;
   if (toolId === "css-shadow") return <ShadowTool />;
   if (toolId === "css-bezier") return <BezierTool />;

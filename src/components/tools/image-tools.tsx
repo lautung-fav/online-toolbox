@@ -3,13 +3,11 @@
 /* eslint-disable @next/next/no-img-element */
 
 import { useEffect, useState } from "react";
-import { ImageSquare, LockKey, LockKeyOpen } from "@phosphor-icons/react";
-import type { ToolExecutorId } from "@/data/types";
+import { ImageSquare } from "@phosphor-icons/react";
 import { canvasToBlob, DownloadButton, FilePicker, formatFileName, loadImage, ToolError, ToolLabel } from "./shared";
 
-export function ImageTools({ executor }: { executor: Extract<ToolExecutorId, "image-compress" | "image-resize" | "image-convert"> }) {
-  if (executor === "image-compress") return <ImageCompress />;
-  if (executor === "image-resize") return <ImageResize />;
+export function ImageTools({ toolId }: { toolId: string }) {
+  if (toolId === "image-compress") return <ImageCompress />;
   return <ImageConvert />;
 }
 
@@ -60,31 +58,6 @@ function ImageCompress() {
     } catch (cause) { setOutput(null); setError(cause instanceof Error ? cause.message : "图片压缩失败，请重试。 "); }
   };
   return <div className="tool-workspace-grid"><div className="tool-panel"><FilePicker accept="image/jpeg,image/png,image/webp" label={file ? "重新选择图片" : "选择要压缩的图片"} onChange={(files) => { setFile(files[0] ?? null); setOutput(null); setError(""); }} />{file && <div className="file-info"><strong>{file.name}</strong><span>{Math.round(file.size / 1024)} KB</span></div>}<ToolLabel htmlFor="compress-quality">压缩质量</ToolLabel><div className="range-row"><input id="compress-quality" max={0.95} min={0.25} onChange={(event) => setQuality(Number(event.target.value))} step={0.01} type="range" value={quality} /><span className="range-value">{Math.round(quality * 100)}%</span></div><ToolLabel htmlFor="compress-format">输出格式</ToolLabel><select className="tool-select" id="compress-format" onChange={(event) => setFormat(event.target.value)} value={format}><option value="image/webp">WebP（推荐）</option><option value="image/jpeg">JPG</option><option value="image/png">PNG</option></select><div className="tool-actions"><button className="primary-button" onClick={run} type="button"><ImageSquare size={16} /> 开始压缩</button></div>{error && <ToolError>{error}</ToolError>}</div><div className="tool-panel"><ToolLabel>压缩结果</ToolLabel><ImageResult blob={output} filename={file ? formatFileName(file.name, extension) : `compressed.${extension}`} /></div></div>;
-}
-
-function ImageResize() {
-  const [file, setFile] = useState<File | null>(null);
-  const [dimensions, setDimensions] = useState({ width: 0, height: 0 });
-  const [width, setWidth] = useState(0);
-  const [height, setHeight] = useState(0);
-  const [locked, setLocked] = useState(true);
-  const [output, setOutput] = useState<Blob | null>(null);
-  const [error, setError] = useState("");
-  const selectFile = async (files: File[]) => {
-    const nextFile = files[0];
-    if (!nextFile) return;
-    try {
-      const image = await loadImage(nextFile);
-      const nextDimensions = { width: image.naturalWidth, height: image.naturalHeight };
-      setFile(nextFile); setDimensions(nextDimensions); setWidth(nextDimensions.width); setHeight(nextDimensions.height); setOutput(null); setError("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "无法读取图片。 "); }
-  };
-  const changeWidth = (nextWidth: number) => { setWidth(nextWidth); if (locked && dimensions.width) setHeight(Math.round(nextWidth * dimensions.height / dimensions.width)); };
-  const run = async () => {
-    if (!file || !width || !height) { setError("请选择图片并填写有效的宽高。 "); return; }
-    try { setOutput(await renderImage(file, width, height, "image/png")); setError(""); } catch (cause) { setError(cause instanceof Error ? cause.message : "图片尺寸调整失败。 "); }
-  };
-  return <div className="tool-workspace-grid"><div className="tool-panel"><FilePicker accept="image/*" label={file ? "重新选择图片" : "选择图片"} onChange={selectFile} />{file && <div className="file-info"><strong>{file.name}</strong><span>{dimensions.width} × {dimensions.height}</span></div>}<div className="field-grid"><div><ToolLabel htmlFor="resize-width">宽度（px）</ToolLabel><input className="tool-input" id="resize-width" min={1} onChange={(event) => changeWidth(Number(event.target.value))} type="number" value={width || ""} /></div><div><ToolLabel htmlFor="resize-height">高度（px）</ToolLabel><input className="tool-input" id="resize-height" min={1} onChange={(event) => setHeight(Number(event.target.value))} type="number" value={height || ""} /></div></div><button aria-pressed={locked} className="secondary-button" onClick={() => setLocked((value) => !value)} style={{ marginTop: 12 }} type="button">{locked ? <LockKey size={15} /> : <LockKeyOpen size={15} />} {locked ? "已锁定比例" : "锁定比例"}</button><div className="tool-actions"><button className="primary-button" onClick={run} type="button">生成新尺寸</button></div>{error && <ToolError>{error}</ToolError>}</div><div className="tool-panel"><ToolLabel>处理结果</ToolLabel><ImageResult blob={output} filename={file ? formatFileName(file.name, "png") : "resized.png"} /></div></div>;
 }
 
 function ImageConvert() {

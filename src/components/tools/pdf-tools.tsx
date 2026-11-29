@@ -4,12 +4,11 @@
 
 import { useEffect, useState } from "react";
 import { FilePdf, Plus, Trash } from "@phosphor-icons/react";
-import type { ToolExecutorId } from "@/data/types";
 import { DownloadButton, FilePicker, formatFileName, ToolError, ToolLabel } from "./shared";
 
-export function PdfTools({ executor }: { executor: Extract<ToolExecutorId, "pdf-merge" | "pdf-split" | "pdf-to-image"> }) {
-  if (executor === "pdf-merge") return <PdfMerge />;
-  if (executor === "pdf-split") return <PdfSplit />;
+export function PdfTools({ toolId }: { toolId: string }) {
+  if (toolId === "pdf-merge") return <PdfMerge />;
+  if (toolId === "pdf-split") return <PdfSplit />;
   return <PdfToImage />;
 }
 

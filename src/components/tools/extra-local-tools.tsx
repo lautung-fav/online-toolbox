@@ -30,10 +30,6 @@ import {
 } from "@/lib/extra-local-utils";
 import { CopyButton, DownloadButton, FilePicker, ToolError, ToolLabel, ToolSuccess, canvasToBlob, downloadBlob, loadImage } from "./shared";
 
-export const EXTRA_LOCAL_TOOL_IDS = [
-  "hex-viewer", "hex-frame", "yaml-csv-xml", "har-viewer", "bson-format", "protobuf-decoder", "jwt-sign", "jwt-verify", "totp", "relative-calc", "purine", "dead-pixel", "sticky-board", "whiteboard", "photo-collage", "pay-qr-merge", "id-photo", "file-rename", "svg-edit", "mermaid", "markmap", "latex-math", "resume", "comic-pack", "vocab-test", "coca-rank", "coca-text", "coca-list",
-] as const;
-
 export function ExtraLocalTools({ toolId }: { toolId: string }) {
   switch (toolId) {
     case "hex-viewer": return <HexViewerTool />;

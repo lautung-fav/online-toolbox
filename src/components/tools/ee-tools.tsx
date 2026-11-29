@@ -46,26 +46,6 @@ import {
 import { HTTP_STATUS_REFERENCES, searchHttpReference } from "@/lib/http-reference";
 import { CopyButton, ToolError, ToolLabel } from "./shared";
 
-export const EE_TOOL_IDS = [
-  "ohms-law",
-  "voltage-divider",
-  "led-resistor",
-  "resistor-color-code",
-  "e-series",
-  "energy-storage",
-  "rc-time-constant",
-  "reactance-resonance",
-  "timer-555",
-  "pcb-trace-width",
-  "awg-wire-gauge",
-  "bigint-calc",
-  "bitwise-ops",
-  "ieee754-inspect",
-  "html-entities",
-  "http-status-codes",
-  "ee-formulas",
-] as const;
-
 export function EETools({ toolId }: { toolId: string }) {
   if (toolId === "ohms-law") return <OhmsLawTool />;
   if (toolId === "voltage-divider") return <VoltageDividerTool />;

@@ -936,66 +936,6 @@ export function generateMockData(schemaInput: string, count = 1, random: MockRan
   return Array.from({ length: count }, () => mockValue(schema, random));
 }
 
-export function parseDelimitedText(input: string, delimiter = ","): string[][] {
-  if (!delimiter) throw new Error("分隔符不能为空。");
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-  for (let index = 0; index < input.length; index += 1) {
-    const character = input[index];
-    if (character === '"') {
-      if (quoted && input[index + 1] === '"') {
-        field += '"';
-        index += 1;
-      } else {
-        quoted = !quoted;
-      }
-    } else if (!quoted && input.startsWith(delimiter, index)) {
-      row.push(field);
-      field = "";
-      index += delimiter.length - 1;
-    } else if (!quoted && (character === "\n" || character === "\r")) {
-      if (character === "\r" && input[index + 1] === "\n") index += 1;
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
-    } else {
-      field += character;
-    }
-  }
-  if (quoted) throw new Error("表格中有未闭合的双引号。");
-  if (field || row.length > 0 || input.endsWith(delimiter)) {
-    row.push(field);
-    rows.push(row);
-  }
-  return rows;
-}
-
-function displayWidth(value: string): number {
-  return Array.from(value).length;
-}
-
-function padCell(value: string, width: number): string {
-  return value + " ".repeat(Math.max(0, width - displayWidth(value)));
-}
-
-export function renderAsciiTable(rows: readonly (readonly string[])[], hasHeader = true): string {
-  if (!rows.length) return "";
-  const columnCount = Math.max(...rows.map((row) => row.length));
-  const normalizedRows = rows.map((row) => Array.from({ length: columnCount }, (_, index) => row[index] ?? ""));
-  const widths = Array.from({ length: columnCount }, (_, column) => Math.max(...normalizedRows.map((row) => displayWidth(row[column]))));
-  const border = `+${widths.map((width) => "-".repeat(width + 2)).join("+")}+`;
-  const headerBorder = `+${widths.map((width) => "=".repeat(width + 2)).join("+")}+`;
-  const body = normalizedRows.map((row) => `| ${row.map((cell, index) => padCell(cell, widths[index])).join(" | ")} |`);
-  const output = [border, body[0]];
-  if (hasHeader && body.length > 1) output.push(headerBorder, ...body.slice(1));
-  else output.push(...body.slice(1));
-  output.push(border);
-  return output.join("\n");
-}
-
 export interface ChmodInfo {
   mode: number;
   octal: string;

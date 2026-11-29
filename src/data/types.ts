@@ -35,27 +35,11 @@ export type IconKey =
   | "arrow-right"
   | "shield";
 
-// Executors are stable identifiers, not React component references. Keeping
-// this type open allows catalog-only entries and independently shipped tool
-// modules to coexist during the staged expansion of the toolbox.
-type KnownToolExecutorId =
-  | "json-formatter"
-  | "base64"
-  | "word-count"
-  | "image-compress"
-  | "image-resize"
-  | "image-convert"
-  | "uuid-generator"
-  | "timestamp-converter"
-  | "regex-tester"
-  | "pdf-merge"
-  | "pdf-split"
-  | "pdf-to-image"
-  | "percentage"
-  | "bmi"
-  | "date-calculator";
+// Executors are stable group identifiers derived from executor-manifest.ts,
+// never React component references.
+import type { ActiveToolExecutorId, ToolCoverage, ToolExecutorId } from "./executor-manifest";
 
-export type ToolExecutorId = KnownToolExecutorId | (string & {});
+export type { ActiveToolExecutorId, ToolCoverage, ToolExecutorId };
 
 export interface ToolDefinition {
   id: string;
@@ -74,5 +58,5 @@ export interface ToolDefinition {
   seoTitle: string;
   seoDescription: string;
   featured?: boolean;
-  coverage?: "full" | "partial" | "catalog-only";
+  coverage: ToolCoverage;
 }
