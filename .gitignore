@@ -13,8 +13,4 @@ coverage/
 .dev.vars
 playwright-report/
 test-results/
-
-# Preserve the checked-in visual handoff while excluding generated Vite output.
-prototype/node_modules/
-prototype/dist/
-prototype/preview*.log
+.DS_Store
