@@ -1,17 +1,37 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "online-toolbox",
-  "main": ".open-next/worker.js",
+  "main": "worker.mjs",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
   "assets": { "directory": ".open-next/assets", "binding": "ASSETS" },
   "services": [{ "binding": "WORKER_SELF_REFERENCE", "service": "online-toolbox" }],
   // 时间基 ISR（首页热门排行 revalidate: 3600）需要增量缓存 + DO 队列（见 docs/adr/0003）。
   // 账号未启用 R2，改用 KV 增量缓存：1 小时一次的刷新频率对 KV 最终一致性不敏感。
-  "kv_namespaces": [{ "binding": "NEXT_INC_CACHE_KV", "id": "bf78b601735243b79d09053e80b04191" }],
+  // THROTTLE KV 与 DB（D1）原属独立统计 Worker，现合并到同一 Worker（见 docs/adr/0004）。
+  "kv_namespaces": [
+    { "binding": "NEXT_INC_CACHE_KV", "id": "bf78b601735243b79d09053e80b04191" },
+    { "binding": "THROTTLE", "id": "715e57ea18ea48ae917e9ebf3b48dc0b" }
+  ],
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "online-toolbox-stats",
+      "database_id": "8a166f70-cc82-4e04-a62b-66b324aa7476"
+    }
+  ],
   "durable_objects": {
     "bindings": [{ "name": "NEXT_CACHE_DO_QUEUE", "class_name": "DOQueueHandler" }]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["DOQueueHandler"] }],
-  "observability": { "enabled": true }
+  "triggers": {
+    // 每日清理 90 天前的事件流水
+    "crons": ["17 3 * * *"]
+  },
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.05 },
+    "redact_query_string": true
+  }
 }

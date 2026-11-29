@@ -34,7 +34,7 @@
 
 ## 热门工具
 
-首页浏览视图按全站匿名使用量（最近 30 天）排序：访问某个工具页计一次使用事件，使用越多的工具排得越靠前。事件由独立的 Cloudflare Worker（[`worker/`](./worker/README.md)）聚合；worker 未部署、不可达或无数据时回退目录顺序。术语见 [`CONTEXT.md`](./CONTEXT.md)。
+首页浏览视图按全站匿名使用量（最近 30 天）排序：访问某个工具页计一次使用事件，使用越多的工具排得越靠前。事件由同源接口 `/api/stats/events` 写入 D1 并由首页直连 D1 聚合；未初始化或无数据时回退目录顺序。术语见 [`CONTEXT.md`](./CONTEXT.md)。
 
 ## 本地开发
 
@@ -54,6 +54,6 @@ npm run build
 
 ## 部署
 
-应用通过 [OpenNext for Cloudflare](https://opennext.js.org/cloudflare) 部署到 Cloudflare Workers（`npm run deploy`，要求 Next >= 16.4.5；首页热门排行的 1 小时 ISR 刷新依赖 KV 增量缓存 + Durable Object 队列）。热门统计 worker 的部署见 [`worker/README.md`](./worker/README.md)。`NEXT_PUBLIC_SITE_URL` 与 `NEXT_PUBLIC_STATS_URL` 在构建期内联，改动后需重新构建部署。详见 [`docs/adr/0003-cloudflare-workers-migration.md`](./docs/adr/0003-cloudflare-workers-migration.md)。
+应用通过 [OpenNext for Cloudflare](https://opennext.js.org/cloudflare) 部署到单一 Cloudflare Worker（`npm run deploy`，要求 Next >= 16.4.5；首页热门排行的 1 小时 ISR 刷新依赖 KV 增量缓存 + Durable Object 队列，热门统计复用同一 Worker 内的 Route Handlers、D1、THROTTLE KV 与 `worker.mjs` 定时清理任务）。D1 表结构见 [`db/schema.sql`](./db/schema.sql)。`NEXT_PUBLIC_SITE_URL` 在构建期内联，改动后需重新构建部署。详见 [`docs/adr/0003-cloudflare-workers-migration.md`](./docs/adr/0003-cloudflare-workers-migration.md) 与 [`docs/adr/0004-merge-stats-into-main-worker.md`](./docs/adr/0004-merge-stats-into-main-worker.md)。
 
 工程规范和隐私边界见 [`AGENTS.md`](./AGENTS.md)，产品术语见 [`CONTEXT.md`](./CONTEXT.md)。

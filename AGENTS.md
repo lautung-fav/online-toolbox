@@ -5,7 +5,7 @@
 This repository contains the Chinese online-toolbox Next.js App Router MVP (home, category, search, tool-detail pages, and theme switching). The catalog mirrors a public directory snapshot plus locally added categories; authoritative tool and per-category totals are asserted in `src/lib/tool-registry.test.ts`. `ToolDefinition.coverage` must accurately report `full`, `partial`, or `catalog-only` execution.
 
 - **Browser-local execution**: All catalog tools process user text and files strictly in the browser, keeping user inputs out of server requests, logs, URL query strings, and silent upload fallbacks. Copy and download stay local, and browser capability limits or storage failures must surface visibly and recoverably.
-- **No accounts or user-data backend**: Never add login, a user database, a CMS, a business API, or analytics containing user input. The sole external service is `worker/` (Cloudflare Worker + D1, see `docs/adr/0002-cloudflare-worker-popular-tools.md`), which records only `{ slug, timestamp }` usage events and feeds an expiring 60-second rate-limit key from the caller IP without persisting personal data.
+- **No accounts or user-data backend**: Never add login, a user database, a CMS, a business API, or analytics containing user input. The sole persistence boundary is the built-in popular-tools stats bindings (`DB` D1 + `THROTTLE` KV in `wrangler.jsonc`, see `docs/adr/0002-cloudflare-worker-popular-tools.md` & `docs/adr/0004-merge-stats-into-main-worker.md`), which record only `{ slug, timestamp }` usage events and feed an expiring 60-second rate-limit key from the caller IP without persisting personal data.
 
 ## Architecture Rules
 
@@ -20,7 +20,8 @@ This repository contains the Chinese online-toolbox Next.js App Router MVP (home
 - `src/data/tools.ts` & `src/data/executor-manifest.ts`: Typed catalog, active tool executor groups, coverage overrides, and `ToolWorkspace` dispatch (`{ toolId: string }`).
 - `src/data/categories.ts`: Single source of truth for categories, colors, and navigation icons.
 - `src/lib/visitor-state.ts`: Catalog-free `useSyncExternalStore` store for device favorites (`[]` default) and MRU-8 recent tools.
-- `src/lib/popular-tools.ts` & `worker/src/index.d.ts`: Stats protocol and Worker type declarations (`tsconfig.json` has `allowJs: false`, so TypeScript/Vitest imports of `worker/src/index.js` rely on sibling `worker/src/index.d.ts`).
+- `src/lib/popular-tools.ts`, `src/lib/stats-store.ts`, `src/lib/popular-tools-server.ts` & `app/api/stats/*/route.ts`: Popular-tools client protocol, D1/KV stats storage/validation, server query helper, and same-origin Route Handlers.
+- `worker.mjs`: Minimal custom Worker entrypoint wrapping `.open-next/worker.js` to re-export `DOQueueHandler` and run the daily `scheduled` D1 retention cleanup.
 - `src/lib/shell-navigation.ts` & `src/lib/tool-search.ts`: Zero-catalog shell view/URL/keyboard helpers and shared search predicate.
 - `src/lib/audio-pcm.ts`, `src/lib/format.ts` & `src/components/tools/shared.tsx`: Shared PCM/WAV codecs, XML/byte/error helpers, `useObjectUrl`, `ToolIntro`, and `ToolError`.
 
@@ -35,7 +36,7 @@ Work vertically by ticket; finish verification, standards/spec review, and commi
 
 ## Deployment
 
-The root app deploys to Cloudflare Workers via `@opennextjs/cloudflare` (`npm run deploy`; Next >= 16.4.5, ISR incremental cache on KV + DO queue — see `docs/adr/0003-cloudflare-workers-migration.md`). The stats worker deploys separately via `npx wrangler deploy --config worker/wrangler.toml` (see `worker/README.md`) and connects through build-time inlined `NEXT_PUBLIC_STATS_URL`. Keep `.env*`, `.vercel/`, `.wrangler/`, and `.open-next/` untracked.
+The app and popular-tools stats run together in a single Cloudflare Worker via `@opennextjs/cloudflare` (`npm run deploy`; Next >= 16.4.5, ISR incremental cache on `NEXT_INC_CACHE_KV` + `DOQueueHandler`, D1 `DB`, KV `THROTTLE`, and daily cron in `worker.mjs` — see `docs/adr/0003-cloudflare-workers-migration.md` & `docs/adr/0004-merge-stats-into-main-worker.md`). D1 schema lives at `db/schema.sql`. Keep `.env*`, `.vercel/`, `.wrangler/`, and `.open-next/` untracked.
 
 ## References
 

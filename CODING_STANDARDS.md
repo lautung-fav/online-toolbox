@@ -6,7 +6,7 @@ Judgement-call engineering standards for Online Toolbox. Apply every applicable 
 
 - Keep all catalog tools (totals asserted in `src/lib/tool-registry.test.ts`) browser-local: process user text and files strictly in client memory, Web APIs, or WASM, and keep user inputs out of server requests, logs, and URL query strings.
 - Surface browser capability limits, parse errors, and tool storage write failures visibly in the UI via `<ToolError>` (`src/components/tools/shared.tsx`) with a recoverable path. Replace silent `catch {}` blocks with explicit error states wherever user workspace data (for example local notes) can be lost.
-- Keep `worker/` anonymous usage events strictly limited to `{ slug, timestamp }` (see `docs/adr/0002-cloudflare-worker-popular-tools.md`); never extend event payloads with device, query, or user data.
+- Keep anonymous usage events (`/api/stats/events` and `src/lib/stats-store.ts`, see `docs/adr/0002-cloudflare-worker-popular-tools.md` & `docs/adr/0004-merge-stats-into-main-worker.md`) strictly limited to `{ slug, timestamp }`; never extend event payloads with device, query, or user data.
 
 ## Client State & React 19 Hydration
 

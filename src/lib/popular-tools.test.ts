@@ -1,28 +1,35 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toolRegistry } from "@/lib/tool-registry";
-import statsWorker, { type StatsD1PreparedStatement, type StatsWorkerEnv } from "../../worker/src/index.js";
 import {
-  fetchPopularity,
   hasPopularityData,
   POPULARITY_TOP_LIMIT,
   reportToolUsage,
   sortToolsByPopularity,
+  STATS_EVENTS_PATH,
+  STATS_SLUG_PATTERN,
   type StatsFetch,
-  WORKER_SLUG_PATTERN,
 } from "./popular-tools";
+import { fetchPopularity } from "./popular-tools-server";
+import {
+  handleStatsEventRequest,
+  handleStatsTopRequest,
+  pruneExpiredUsageEvents,
+  type StatsBindings,
+  type StatsD1PreparedStatement,
+} from "./stats-store";
 
 interface UsageRow {
   slug: string;
   ts: number;
 }
 
-function createFakeWorkerEnv(allowedOrigin = "https://toolbox.example.test") {
+function createFakeStatsBindings(allowedOrigin?: string) {
   const rows: UsageRow[] = [];
   const throttle = new Map<string, { value: string; ttl: number | undefined }>();
   let lastTopLimit: number | null = null;
 
-  const env: StatsWorkerEnv = {
-    ALLOWED_ORIGIN: allowedOrigin,
+  const env: Required<Pick<StatsBindings, "DB" | "THROTTLE">> & Pick<StatsBindings, "ALLOWED_ORIGIN"> = {
+    ...(allowedOrigin !== undefined ? { ALLOWED_ORIGIN: allowedOrigin } : {}),
     THROTTLE: {
       async get(key) {
         return throttle.get(key)?.value ?? null;
@@ -78,8 +85,8 @@ function createFakeWorkerEnv(allowedOrigin = "https://toolbox.example.test") {
   return { env, rows, throttle, getLastTopLimit: () => lastTopLimit };
 }
 
-function createWorkerFetchAdapter(
-  env: StatsWorkerEnv,
+function createEventFetchAdapter(
+  env: StatsBindings,
   headers: Record<string, string> = {},
 ): StatsFetch {
   return (input, init) => {
@@ -87,7 +94,8 @@ function createWorkerFetchAdapter(
     for (const [key, value] of Object.entries(headers)) {
       if (!mergedHeaders.has(key)) mergedHeaders.set(key, value);
     }
-    return statsWorker.fetch(new Request(input, { ...init, headers: mergedHeaders }), env);
+    const url = input.startsWith("/") ? `https://toolbox.example.test${input}` : input;
+    return handleStatsEventRequest(new Request(url, { ...init, headers: mergedHeaders }), env);
   };
 }
 
@@ -117,16 +125,16 @@ describe("sortToolsByPopularity & hasPopularityData", () => {
   });
 });
 
-describe("stats worker runtime contract", () => {
+describe("stats store route handlers & cron cleanup", () => {
   afterEach(() => {
     vi.restoreAllMocks();
   });
 
-  it("enforces Origin fail-closed checks on POST /events", async () => {
-    const { env, rows } = createFakeWorkerEnv("https://toolbox.example.test");
+  it("enforces same-origin and explicit ALLOWED_ORIGIN fail-closed checks on POST /api/stats/events", async () => {
+    const { env, rows } = createFakeStatsBindings();
 
-    const missingOrigin = await statsWorker.fetch(
-      new Request("https://stats.example.test/events", {
+    const missingOrigin = await handleStatsEventRequest(
+      new Request("https://toolbox.example.test/api/stats/events", {
         method: "POST",
         body: JSON.stringify({ slug: "json" }),
       }),
@@ -134,52 +142,100 @@ describe("stats worker runtime contract", () => {
     );
     expect(missingOrigin.status).toBe(403);
 
-    const wrongOrigin = await statsWorker.fetch(
-      new Request("https://stats.example.test/events", {
+    const crossOrigin = await handleStatsEventRequest(
+      new Request("https://toolbox.example.test/api/stats/events", {
         method: "POST",
         headers: { Origin: "https://evil.example.test" },
         body: JSON.stringify({ slug: "json" }),
       }),
       env,
     );
-    expect(wrongOrigin.status).toBe(403);
+    expect(crossOrigin.status).toBe(403);
 
-    const unconfigured = createFakeWorkerEnv("");
-    const failClosed = await statsWorker.fetch(
-      new Request("https://stats.example.test/events", {
+    const insecureNonLoopback = await handleStatsEventRequest(
+      new Request("https://toolbox.example.test/api/stats/events", {
+        method: "POST",
+        headers: { Origin: "http://toolbox.example.test" },
+        body: JSON.stringify({ slug: "json" }),
+      }),
+      env,
+    );
+    expect(insecureNonLoopback.status).toBe(403);
+
+    const localHttpOrigin = await handleStatsEventRequest(
+      new Request("https://127.0.0.1:8789/api/stats/events", {
+        method: "POST",
+        headers: { Origin: "http://127.0.0.1:8789", "CF-Connecting-IP": "127.0.0.1" },
+        body: JSON.stringify({ slug: "json" }),
+      }),
+      env,
+    );
+    expect(localHttpOrigin.status).toBe(204);
+
+    const sameOrigin = await handleStatsEventRequest(
+      new Request("https://toolbox.example.test/api/stats/events", {
+        method: "POST",
+        headers: { Origin: "https://toolbox.example.test", "CF-Connecting-IP": "1.2.3.4" },
+        body: JSON.stringify({ slug: "json" }),
+      }),
+      env,
+    );
+    expect(sameOrigin.status).toBe(204);
+    expect(rows.map((row) => row.slug)).toEqual(["json", "json"]);
+
+    const pinned = createFakeStatsBindings("https://pinned.example.test");
+    const mismatchPinned = await handleStatsEventRequest(
+      new Request("https://toolbox.example.test/api/stats/events", {
         method: "POST",
         headers: { Origin: "https://toolbox.example.test" },
         body: JSON.stringify({ slug: "json" }),
       }),
-      unconfigured.env,
+      pinned.env,
     );
-    expect(failClosed.status).toBe(403);
-    expect(rows).toEqual([]);
+    expect(mismatchPinned.status).toBe(403);
+    expect(pinned.rows).toEqual([]);
   });
 
-  it("validates payload size, JSON syntax, and slug format on POST /events", async () => {
-    const { env, rows } = createFakeWorkerEnv("https://toolbox.example.test");
-    const post = (body: string) =>
-      statsWorker.fetch(
-        new Request("https://stats.example.test/events", {
+  it("validates payload size, JSON syntax, slug format, and missing bindings", async () => {
+    const { env, rows } = createFakeStatsBindings();
+    const post = (body: string, extraHeaders: Record<string, string> = {}) =>
+      handleStatsEventRequest(
+        new Request("https://toolbox.example.test/api/stats/events", {
           method: "POST",
-          headers: { Origin: "https://toolbox.example.test", "CF-Connecting-IP": "1.2.3.4" },
+          headers: {
+            Origin: "https://toolbox.example.test",
+            "CF-Connecting-IP": "1.2.3.4",
+            ...extraHeaders,
+          },
           body,
         }),
         env,
       );
 
     expect((await post("x".repeat(257))).status).toBe(400);
+    expect((await post(JSON.stringify({ slug: "json" }), { "Content-Length": "9999" })).status).toBe(400);
     expect((await post("{bad json")).status).toBe(400);
     expect((await post(JSON.stringify({ slug: "Bad_Slug!" }))).status).toBe(400);
     expect(rows).toEqual([]);
+
+    const loggerSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const unavailable = await handleStatsEventRequest(
+      new Request("https://toolbox.example.test/api/stats/events", {
+        method: "POST",
+        headers: { Origin: "https://toolbox.example.test" },
+        body: JSON.stringify({ slug: "json" }),
+      }),
+      {},
+    );
+    expect(unavailable.status).toBe(503);
+    expect(loggerSpy).toHaveBeenCalledTimes(1);
   });
 
   it("throttles duplicate IP+slug events within 60s and accepts distinct IPs or slugs", async () => {
-    const { env, rows, throttle } = createFakeWorkerEnv("https://toolbox.example.test");
+    const { env, rows, throttle } = createFakeStatsBindings();
     const send = (slug: string, ip: string) =>
-      statsWorker.fetch(
-        new Request("https://stats.example.test/events", {
+      handleStatsEventRequest(
+        new Request("https://toolbox.example.test/api/stats/events", {
           method: "POST",
           headers: { Origin: "https://toolbox.example.test", "CF-Connecting-IP": ip },
           body: JSON.stringify({ slug }),
@@ -196,12 +252,12 @@ describe("stats worker runtime contract", () => {
     expect([...throttle.values()].every((entry) => entry.ttl === 60)).toBe(true);
   });
 
-  it("clamps /top query parameters, filters by window, and prunes events older than 90 days", async () => {
+  it("clamps /api/stats/top parameters, filters by window, handles missing DB, and prunes >90d events", async () => {
     const now = Date.UTC(2026, 10, 29, 12, 0, 0);
     vi.spyOn(Date, "now").mockReturnValue(now);
     const dayMs = 24 * 60 * 60 * 1000;
 
-    const { env, rows, getLastTopLimit } = createFakeWorkerEnv();
+    const { env, rows, getLastTopLimit } = createFakeStatsBindings();
     rows.push(
       { slug: "ancient", ts: now - 91 * dayMs },
       { slug: "old-window", ts: now - 40 * dayMs },
@@ -211,18 +267,19 @@ describe("stats worker runtime contract", () => {
       { slug: "base64", ts: now - 1000 },
     );
 
-    const lowRes = await statsWorker.fetch(
-      new Request("https://stats.example.test/top?days=0&limit=0"),
+    const lowRes = await handleStatsTopRequest(
+      new Request("https://toolbox.example.test/api/stats/top?days=0&limit=0"),
       env,
     );
     expect(lowRes.status).toBe(200);
+    expect(lowRes.headers.get("Cache-Control")).toBe("public, max-age=300");
     const lowBody = (await lowRes.json()) as { windowDays: number; top: Array<{ slug: string; count: number }> };
     expect(lowBody.windowDays).toBe(1);
     expect(getLastTopLimit()).toBe(1);
     expect(lowBody.top).toEqual([{ slug: "json", count: 2 }]);
 
-    const invalidRes = await statsWorker.fetch(
-      new Request("https://stats.example.test/top?days=invalid&limit=invalid"),
+    const invalidRes = await handleStatsTopRequest(
+      new Request("https://toolbox.example.test/api/stats/top?days=invalid&limit=invalid"),
       env,
     );
     expect(invalidRes.status).toBe(200);
@@ -235,8 +292,8 @@ describe("stats worker runtime contract", () => {
       { slug: "bmi", count: 1 },
     ]);
 
-    const highRes = await statsWorker.fetch(
-      new Request("https://stats.example.test/top?days=999&limit=999"),
+    const highRes = await handleStatsTopRequest(
+      new Request("https://toolbox.example.test/api/stats/top?days=999&limit=999"),
       env,
     );
     expect(highRes.status).toBe(200);
@@ -246,20 +303,28 @@ describe("stats worker runtime contract", () => {
     expect(getLastTopLimit()).toBeGreaterThanOrEqual(POPULARITY_TOP_LIMIT);
     expect(highBody.top).toHaveLength(5);
 
-    await statsWorker.scheduled({}, env);
+    const loggerSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const unavailableTop = await handleStatsTopRequest(
+      new Request("https://toolbox.example.test/api/stats/top"),
+      {},
+    );
+    expect(unavailableTop.status).toBe(503);
+    expect(loggerSpy).toHaveBeenCalledTimes(1);
+
+    await pruneExpiredUsageEvents(env.DB, now);
     expect(rows.some((row) => row.slug === "ancient")).toBe(false);
     expect(rows.some((row) => row.slug === "old-window")).toBe(true);
   });
 
-  it("accepts every catalog slug in POST /events", async () => {
-    const { env, rows } = createFakeWorkerEnv("https://toolbox.example.test");
+  it("accepts every catalog slug in POST /api/stats/events", async () => {
+    const { env, rows } = createFakeStatsBindings();
     const tools = toolRegistry.all();
 
     for (let index = 0; index < tools.length; index += 1) {
       const slug = tools[index].slug;
-      expect(slug).toMatch(WORKER_SLUG_PATTERN);
-      const response = await statsWorker.fetch(
-        new Request("https://stats.example.test/events", {
+      expect(slug).toMatch(STATS_SLUG_PATTERN);
+      const response = await handleStatsEventRequest(
+        new Request("https://toolbox.example.test/api/stats/events", {
           method: "POST",
           headers: {
             Origin: "https://toolbox.example.test",
@@ -276,16 +341,18 @@ describe("stats worker runtime contract", () => {
   });
 });
 
-describe("popular-tools protocol module", () => {
-  it("completes reportToolUsage → worker → fetchPopularity → sortToolsByPopularity round-trip with trailing slashes", async () => {
+describe("popular-tools client & server integration", () => {
+  it("completes reportToolUsage -> stats handler -> fetchPopularity -> sortToolsByPopularity round-trip", async () => {
     const origin = "https://toolbox.example.test";
-    const { env } = createFakeWorkerEnv(origin);
+    const { env } = createFakeStatsBindings();
     const pending: Array<Promise<Response>> = [];
+    const beaconUrls: string[] = [];
 
     const sendBeacon = (url: string, data: BodyInit) => {
+      beaconUrls.push(url);
       pending.push(
-        statsWorker.fetch(
-          new Request(url, {
+        handleStatsEventRequest(
+          new Request(`${origin}${url}`, {
             method: "POST",
             headers: { Origin: origin, "CF-Connecting-IP": "203.0.113.1" },
             body: data,
@@ -296,18 +363,14 @@ describe("popular-tools protocol module", () => {
       return true;
     };
 
-    expect(
-      reportToolUsage("bmi", {
-        statsUrl: "https://stats.example.test///",
-        sendBeacon,
-      }),
-    ).toBe(true);
+    expect(reportToolUsage("bmi", { sendBeacon })).toBe(true);
+    expect(beaconUrls).toEqual([STATS_EVENTS_PATH]);
 
     expect(
       reportToolUsage("bmi", {
-        statsUrl: "https://stats.example.test/",
+        statsUrl: "https://toolbox.example.test///",
         sendBeacon: null,
-        fetchImpl: createWorkerFetchAdapter(env, {
+        fetchImpl: createEventFetchAdapter(env, {
           Origin: origin,
           "CF-Connecting-IP": "203.0.113.2",
         }),
@@ -316,9 +379,8 @@ describe("popular-tools protocol module", () => {
 
     expect(
       reportToolUsage("json", {
-        statsUrl: "https://stats.example.test",
         sendBeacon: null,
-        fetchImpl: createWorkerFetchAdapter(env, {
+        fetchImpl: createEventFetchAdapter(env, {
           Origin: origin,
           "CF-Connecting-IP": "203.0.113.3",
         }),
@@ -331,16 +393,7 @@ describe("popular-tools protocol module", () => {
     // Wait a microtask for fire-and-forget fetchImpl events to finish inserting.
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    const fetchSpy = vi.fn<StatsFetch>(createWorkerFetchAdapter(env));
-    const popularity = await fetchPopularity({
-      statsUrl: "https://stats.example.test///",
-      fetchImpl: fetchSpy,
-    });
-
-    expect(fetchSpy).toHaveBeenCalledWith(
-      `https://stats.example.test/top?days=30&limit=${POPULARITY_TOP_LIMIT}`,
-      { next: { revalidate: 3600 } },
-    );
+    const popularity = await fetchPopularity({ db: env.DB });
     expect(popularity).toEqual({ bmi: 2, json: 1 });
 
     const sorted = sortToolsByPopularity(toolRegistry.all(), popularity);
@@ -348,65 +401,41 @@ describe("popular-tools protocol module", () => {
     expect(sorted[1].slug).toBe("json");
   });
 
-  it("degrades silently on missing statsUrl and logs fallback on worker errors or malformed payloads", async () => {
+  it("degrades silently when DB is absent and logs fallback when D1 query throws", async () => {
     const logger = { error: vi.fn() };
-    const fetchNever = vi.fn<StatsFetch>();
 
-    expect(await fetchPopularity({ statsUrl: null, fetchImpl: fetchNever, logger })).toBeNull();
-    expect(await fetchPopularity({ statsUrl: "   ", fetchImpl: fetchNever, logger })).toBeNull();
-    expect(fetchNever).not.toHaveBeenCalled();
+    expect(await fetchPopularity({ db: null, logger })).toBeNull();
     expect(logger.error).not.toHaveBeenCalled();
 
-    const serverError = await fetchPopularity({
-      statsUrl: "https://stats.example.test",
-      fetchImpl: async () => new Response("boom", { status: 500 }),
-      logger,
-    });
-    expect(serverError).toBeNull();
-    expect(logger.error).toHaveBeenCalledTimes(1);
-
-    const badShape = await fetchPopularity({
-      statsUrl: "https://stats.example.test",
-      fetchImpl: async () => Response.json({ top: "not-an-array" }),
-      logger,
-    });
-    expect(badShape).toBeNull();
-    expect(logger.error).toHaveBeenCalledTimes(2);
-
-    const filteredEntries = await fetchPopularity({
-      statsUrl: "https://stats.example.test",
-      fetchImpl: async () =>
-        Response.json({
-          top: [
-            { slug: "json", count: 5 },
-            { slug: "bad-count", count: Number.NaN },
-            { slug: 123, count: 2 },
-          ],
-        }),
-      logger,
-    });
-    expect(filteredEntries).toEqual({ json: 5 });
-
-    const rejected = await fetchPopularity({
-      statsUrl: "https://stats.example.test",
-      fetchImpl: async () => {
-        throw new Error("network down");
+    const failingDb = {
+      prepare() {
+        return {
+          bind() {
+            return this;
+          },
+          async run() {
+            return { success: false };
+          },
+          async all() {
+            throw new Error("no such table: usage_events");
+          },
+        };
       },
-      logger,
-    });
-    expect(rejected).toBeNull();
-    expect(logger.error).toHaveBeenCalledTimes(3);
+    };
+
+    expect(await fetchPopularity({ db: failingDb, logger })).toBeNull();
+    expect(logger.error).toHaveBeenCalledTimes(1);
   });
 
-  it("guards invalid slugs and swallows reporting errors without throwing", async () => {
+  it("guards invalid slugs or disabled reporting and swallows errors without throwing", async () => {
     const beacon = vi.fn(() => true);
     expect(reportToolUsage("json", { statsUrl: "", sendBeacon: beacon })).toBe(false);
-    expect(reportToolUsage("INVALID_SLUG", { statsUrl: "https://stats.example.test", sendBeacon: beacon })).toBe(false);
+    expect(reportToolUsage("json", { statsUrl: null, sendBeacon: beacon })).toBe(false);
+    expect(reportToolUsage("INVALID_SLUG", { sendBeacon: beacon })).toBe(false);
     expect(beacon).not.toHaveBeenCalled();
 
     expect(
       reportToolUsage("json", {
-        statsUrl: "https://stats.example.test",
         sendBeacon: () => {
           throw new Error("beacon blocked");
         },
@@ -415,7 +444,6 @@ describe("popular-tools protocol module", () => {
 
     expect(
       reportToolUsage("json", {
-        statsUrl: "https://stats.example.test",
         sendBeacon: null,
         fetchImpl: async () => {
           throw new Error("offline");
