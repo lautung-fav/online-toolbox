@@ -14,6 +14,7 @@ import {
   FilePdf,
   FileText,
   Image as ImageIcon,
+  Lightning,
   SquaresFour,
   ShieldCheck,
 } from "@phosphor-icons/react";
@@ -34,6 +35,7 @@ const icons = {
   percent: ChartPieSlice,
   calendar: Clock,
   circuitry: Circuitry,
+  lightning: Lightning,
   "arrow-left": ArrowLeft,
   "arrow-right": ArrowRight,
   shield: ShieldCheck,

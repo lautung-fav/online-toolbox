@@ -1,0 +1,706 @@
+/* 强电「电工工具」工作区专属样式：严格隔离于全局主样式，支持亮/暗双主题与 390px 移动端零横向溢出 */
+
+.presetSection {
+  margin-bottom: 16px;
+}
+
+.presetStrip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.presetChip {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  max-width: 100%;
+  padding: 8px 12px;
+  color: var(--text);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-strong);
+  border-radius: 9px;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 140ms ease, background 140ms ease;
+}
+
+.presetChip:hover {
+  border-color: #16a34a;
+}
+
+.presetChipActive {
+  border-color: #16a34a;
+  background: color-mix(in srgb, #16a34a 11%, var(--surface));
+}
+
+.presetChip strong {
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.presetChip span {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.segmentedRow {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(84px, 1fr));
+  gap: 6px;
+}
+
+.segButton {
+  min-height: 36px;
+  padding: 6px 10px;
+  color: var(--text-soft);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+}
+
+.segButton:hover {
+  border-color: #16a34a;
+}
+
+.segButtonActive {
+  color: #15803d;
+  background: color-mix(in srgb, #16a34a 14%, var(--surface));
+  border-color: #16a34a;
+}
+
+:global(:root[data-theme="dark"]) .segButtonActive {
+  color: #86efac;
+  background: color-mix(in srgb, #16a34a 22%, var(--surface));
+}
+
+.quickChipsRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.quickChip {
+  padding: 4px 9px;
+  color: var(--text-soft);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.quickChip:hover {
+  border-color: #16a34a;
+  color: var(--text);
+}
+
+.quickChipActive {
+  color: #15803d;
+  background: color-mix(in srgb, #16a34a 14%, var(--surface));
+  border-color: #16a34a;
+}
+
+:global(:root[data-theme="dark"]) .quickChipActive {
+  color: #86efac;
+}
+
+.checkRow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  color: var(--text-soft);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.heroResultCard {
+  padding: 15px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.heroMetricRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.heroMetricLabel {
+  display: block;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.heroValue {
+  margin-top: 2px;
+  font-size: 30px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #16a34a;
+  line-height: 1.15;
+}
+
+:global(:root[data-theme="dark"]) .heroValue {
+  color: #4ade80;
+}
+
+.heroSubMetrics {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.miniMetric {
+  min-width: 0;
+  padding: 9px 10px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.miniMetric span {
+  display: block;
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+.miniMetric strong {
+  display: block;
+  margin-top: 3px;
+  color: var(--text);
+  font-size: 14px;
+  line-height: 1.3;
+  word-break: break-word;
+}
+
+.alertStack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.alertStack :global(.tool-error) {
+  margin: 0;
+  border: 1px solid color-mix(in srgb, #dc2626 32%, transparent);
+}
+
+:global(:root[data-theme="dark"]) .alertStack :global(.tool-error) {
+  color: #fca5a5;
+  background: color-mix(in srgb, #dc2626 16%, var(--surface));
+}
+
+.alertBox {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.alertIcon {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.alertOk {
+  color: #065f46;
+  background: color-mix(in srgb, #16a34a 10%, var(--surface));
+  border: 1px solid color-mix(in srgb, #16a34a 28%, transparent);
+}
+
+.alertWarn {
+  color: #92400e;
+  background: color-mix(in srgb, #f59e0b 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, #d97706 34%, transparent);
+}
+
+:global(:root[data-theme="dark"]) .alertOk {
+  color: #6ee7b7;
+  background: color-mix(in srgb, #16a34a 16%, var(--surface));
+}
+
+:global(:root[data-theme="dark"]) .alertWarn {
+  color: #fcd34d;
+  background: color-mix(in srgb, #f59e0b 16%, var(--surface));
+}
+
+.safetyTemplateA {
+  margin-top: 12px;
+  padding: 10px 12px;
+  color: var(--text-soft);
+  background: var(--surface-soft);
+  border-left: 3px solid #16a34a;
+  border-radius: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.safetyTemplateB {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  color: #991b1b;
+  background: color-mix(in srgb, #dc2626 9%, var(--surface));
+  border: 1px solid color-mix(in srgb, #dc2626 32%, transparent);
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+:global(:root[data-theme="dark"]) .safetyTemplateB {
+  color: #fecaca;
+  background: color-mix(in srgb, #dc2626 16%, var(--surface));
+}
+
+.detailsBlock {
+  margin-top: 14px;
+  padding: 11px 13px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.65;
+}
+
+.detailsBlock summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--text-soft);
+}
+
+.detailsBody {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--text-soft);
+}
+
+.refList {
+  margin: 0;
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.relatedLink {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+/* 配电箱多支路编辑卡片 */
+.circuitHeaderRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 14px;
+  margin-bottom: 8px;
+}
+
+.circuitList {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.circuitCard {
+  padding: 10px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.circuitCardTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.circuitNameInput {
+  min-width: 0;
+  flex: 1;
+  height: 34px;
+  padding: 0 9px;
+  color: var(--text);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.circuitGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.compactField label {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.compactInput {
+  width: 100%;
+  height: 34px;
+  padding: 0 8px;
+  color: var(--text);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line-strong);
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.circuitMetaLine {
+  margin-top: 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.circuitRemoveBtn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 28px;
+  color: var(--text-muted);
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.circuitRemoveBtn:hover {
+  color: #dc2626;
+  background: color-mix(in srgb, #dc2626 10%, transparent);
+}
+
+.addCircuitBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 11px;
+  color: #15803d;
+  background: color-mix(in srgb, #16a34a 12%, var(--surface));
+  border: 1px solid color-mix(in srgb, #16a34a 35%, transparent);
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+:global(:root[data-theme="dark"]) .addCircuitBtn {
+  color: #86efac;
+}
+
+/* 载流量邻档比选表格与填充率进度条 */
+.compareTableWrap {
+  width: 100%;
+  margin-top: 12px;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.compareTable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.compareTable th,
+.compareTable td {
+  padding: 7px 9px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  white-space: nowrap;
+}
+
+.compareTable th {
+  color: var(--text-muted);
+  font-weight: 600;
+  background: var(--surface-subtle);
+}
+
+.compareTable tr:last-child td {
+  border-bottom: none;
+}
+
+.compareRowActive {
+  background: color-mix(in srgb, #16a34a 9%, var(--surface));
+  font-weight: 600;
+}
+
+.fillMeterWrap {
+  margin-top: 12px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+
+.fillMeterHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-size: 12px;
+  color: var(--text-soft);
+}
+
+.fillTrack {
+  position: relative;
+  height: 12px;
+  width: 100%;
+  overflow: hidden;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-muted) 18%, var(--surface));
+}
+
+.fillBar {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 160ms ease, background-color 160ms ease;
+}
+
+.fillBarOk {
+  background: #16a34a;
+}
+
+.fillBarWarn {
+  background: #d97706;
+}
+
+.fillBarDanger {
+  background: #dc2626;
+}
+
+.fillLimitMarker {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--text);
+  opacity: 0.7;
+}
+
+.fillLegend {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 5px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.noteBanner {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-soft);
+  background: var(--surface-subtle);
+  border: 1px solid var(--line);
+}
+
+.dangerSegButtonActive {
+  color: #b91c1c;
+  background: color-mix(in srgb, #dc2626 14%, var(--surface));
+  border-color: #dc2626;
+}
+
+:global(:root[data-theme="dark"]) .dangerSegButtonActive {
+  color: #fca5a5;
+  background: color-mix(in srgb, #dc2626 22%, var(--surface));
+}
+
+.diagramPanel {
+  margin-top: 16px;
+}
+
+.diagramHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+
+.diagramHint {
+  margin: 8px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.twoColStats {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-top: 12px;
+}
+
+@media (max-width: 760px) {
+  .heroSubMetrics {
+    grid-template-columns: 1fr;
+  }
+
+  .twoColStats {
+    grid-template-columns: 1fr;
+  }
+
+  .circuitGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 440px) {
+  .circuitGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 照明与强电安全速查板块：页签、色标条与自适应 SVG 容器 */
+.tabStrip {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding: 4px;
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  max-width: 100%;
+}
+
+.tabButton {
+  min-height: 34px;
+  padding: 6px 12px;
+  color: var(--text-soft);
+  background: transparent;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.tabButton:hover {
+  color: var(--text);
+}
+
+.tabButtonActive {
+  color: #fff;
+  background: #16a34a;
+}
+
+.colorSwatch {
+  display: inline-block;
+  width: 28px;
+  height: 14px;
+  border-radius: 4px;
+  border: 1px solid var(--line-strong);
+  vertical-align: middle;
+  margin-right: 8px;
+}
+
+.svgWrap {
+  width: 100%;
+  margin: 12px 0;
+  overflow: hidden;
+}
+
+.svgResponsive {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+}
+
+.svgDangerRect {
+  fill: color-mix(in srgb, #dc2626 11%, var(--surface));
+  stroke: #dc2626;
+  stroke-width: 1.25;
+}
+
+.svgDangerText {
+  fill: #b91c1c;
+}
+
+:global(:root[data-theme="dark"]) .svgDangerText {
+  fill: #fca5a5;
+}
+
+.sectionSpacer {
+  margin-top: 16px;
+}
+
+.digitGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(105px, 1fr));
+  gap: 6px;
+}
+
+.digitButton {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 7px 9px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  cursor: pointer;
+  text-align: left;
+  font-size: 12px;
+}
+
+.digitButton:hover {
+  border-color: #16a34a;
+}
+
+.digitButtonActive {
+  border-color: #16a34a;
+  background: color-mix(in srgb, #16a34a 14%, var(--surface));
+}
+
+.digitButton strong {
+  font-size: 12px;
+}
+
+.digitButton span {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.3;
+}

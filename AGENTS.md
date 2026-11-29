@@ -16,7 +16,7 @@ This repository contains the Chinese online-toolbox Next.js App Router MVP (home
 Work vertically by ticket; finish verification, standards/spec review, and commit one coherent change before starting the next:
 
 1. Add or update behavior tests at the public seam.
-2. Run `npm run typecheck`, `npm run lint`, and `npm test` (`npm run cf-typecheck` when editing `wrangler.jsonc`; `npm run build:cf` when changing routing, Worker entry, or bundling).
+2. Run `npm run typecheck`, `npm run lint`, and `npm test` (`npm run cf-typecheck` when editing `wrangler.jsonc`; `npm run build:cf` when changing routing, Worker entry, or bundling; `npm run test:e2e:fresh` for fresh static Pages E2E, or `npm run preview` for local preview with D1 migrations; `npm run worktree:setup` in new git worktrees).
 3. Verify rendered desktop and mobile flows in a browser when UI changes.
 4. Review the diff against `CODING_STANDARDS.md`, then commit one coherent change.
 

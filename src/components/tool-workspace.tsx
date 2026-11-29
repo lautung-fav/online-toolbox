@@ -1,5 +1,6 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import type { ComponentType } from "react";
 import type { ActiveToolExecutorId, ToolExecutorId } from "@/data/types";
 import { CatalogFallback } from "./tools/catalog-fallback";
@@ -23,6 +24,10 @@ import { ResourceTools } from "./tools/resource-tools";
 import { ToolSurface } from "./tools/shared";
 import { TextTools } from "./tools/text-tools";
 
+const ElectricianTools = dynamic<{ toolId: string }>(
+  () => import("./tools/electrician-tools").then((mod) => mod.ElectricianTools),
+);
+
 const EXECUTOR_GROUPS: Record<ActiveToolExecutorId, ComponentType<{ toolId: string }>> = {
   text: TextTools,
   image: ImageTools,
@@ -31,6 +36,7 @@ const EXECUTOR_GROUPS: Record<ActiveToolExecutorId, ComponentType<{ toolId: stri
   css: CssTools,
   finance: FinanceTools,
   ee: EETools,
+  electrician: ElectricianTools,
   "expanded-text": ExpandedTextTools,
   "expanded-image-pdf": ExpandedImagePdfTools,
   "expanded-media-chinese": ExpandedMediaChineseTools,

@@ -20,12 +20,13 @@ Judgement-call engineering standards for Online Toolbox. Apply every applicable 
   - UI & Blob lifecycle: `useObjectUrl`, `downloadBlob`, `loadImage`, `ToolIntro`, `ToolSurface`, `ToolError`, `ToolSuccess`, `CopyButton`, `DownloadButton`, `FilePicker` in `src/components/tools/shared.tsx`.
   - Formatting & safe error strings: `escapeXml`, `formatBytes`, `errorMessage` in `src/lib/format.ts`.
   - Audio PCM/WAV codecs: `src/lib/audio-pcm.ts`.
+  - Electrician enums, input parsing, and rounding: `parseField`, `roundTo`, `SQRT3` in `src/lib/electrician/common.ts`.
 - Give every active tool group component uniform `{ toolId: string }` props and register it once in `src/data/executor-manifest.ts` so `ToolWorkspace` (`src/components/tool-workspace.tsx`) stays exhaustive without type assertions.
 - Pass only serializable primitives, icon keys, and executor string identifiers across the Server/Client boundary from `src/data/tools.ts` and `src/lib/shell-data.ts`.
 
 ## Architecture & Visual Discipline
 
-- Preserve the blue, white, and slate visual system, layout composition, responsive behavior, and Phosphor icon family (`@phosphor-icons/react`).
+- Preserve the blue, white, and slate visual system for the shared shell and core UI, using each category's configured accent color in `src/data/categories.ts`, layout composition, responsive behavior, and Phosphor icon family (`@phosphor-icons/react`).
 
 ## Bundle & Navigation Discipline
 

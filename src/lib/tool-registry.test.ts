@@ -6,13 +6,13 @@ import { filterTools } from "./tool-search";
 
 describe("ToolRegistry", () => {
   it("contains the target catalog count and preserves its category totals", () => {
-    expect(toolRegistry.all()).toHaveLength(242);
-    expect(categories.map((category) => toolRegistry.categoryCount(category.id))).toEqual([6, 14, 27, 12, 69, 8, 46, 34, 6, 17, 3]);
+    expect(toolRegistry.all()).toHaveLength(254);
+    expect(categories.map((category) => toolRegistry.categoryCount(category.id))).toEqual([6, 14, 27, 12, 69, 8, 46, 34, 6, 17, 12, 3]);
     const coverage = toolRegistry.all().reduce<Record<string, number>>((counts, tool) => {
       counts[tool.coverage] = (counts[tool.coverage] ?? 0) + 1;
       return counts;
     }, {});
-    expect(coverage).toEqual({ full: 55, partial: 155, "catalog-only": 32 });
+    expect(coverage).toEqual({ full: 67, partial: 155, "catalog-only": 32 });
   });
 
   it("provides a stable lookup, resolves execution groups, and searches metadata and keywords", () => {
@@ -21,14 +21,54 @@ describe("ToolRegistry", () => {
     expect(toolRegistry.getBySlug("base64")).toMatchObject({ executor: "text", coverage: "full" });
     expect(toolRegistry.getBySlug("pdf-to-img")).toMatchObject({ executor: "pdf", coverage: "full" });
     expect(toolRegistry.getBySlug("time-calc")).toMatchObject({ executor: "life", coverage: "full" });
+    expect(toolRegistry.getBySlug("ac-power-current")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
+    expect(toolRegistry.getBySlug("load-demand-summary")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
+    expect(toolRegistry.getBySlug("power-factor-compensation")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
+    expect(toolRegistry.getBySlug("cable-ampacity")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
+    expect(toolRegistry.getBySlug("voltage-drop")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
+    expect(toolRegistry.getBySlug("conduit-tray-fill")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
+    expect(toolRegistry.getBySlug("breaker-rcd-selector")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
+    expect(toolRegistry.getBySlug("motor-star-delta")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
+    expect(toolRegistry.getBySlug("two-way-switch-wiring")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
+    expect(toolRegistry.getBySlug("lighting-illuminance")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
+    expect(toolRegistry.getBySlug("wiring-color-grounding")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
+    expect(toolRegistry.getBySlug("ip-selv-safety")).toMatchObject({ executor: "electrician", coverage: "full", category: "electrician" });
     expect(toolRegistry.getBySlug("rubik-tutorial")).toMatchObject({ executor: "catalog", coverage: "catalog-only" });
     expect(toolRegistry.getBySlug("diff")?.coverage).toBe("partial");
     expect(toolRegistry.getBySlug("zh-convert")?.coverage).toBe("partial");
     expect(toolRegistry.getBySlug("cn-mirrors")?.coverage).toBe("partial");
     expect(toolRegistry.search("BMI").map((tool) => tool.slug)).toEqual(["bmi"]);
+    expect(toolRegistry.search("功率因数").map((tool) => tool.slug)).toContain("power-factor-compensation");
+    expect(toolRegistry.search("平方线").map((tool) => tool.slug)).toEqual(
+      expect.arrayContaining(["cable-ampacity", "voltage-drop", "conduit-tray-fill"]),
+    );
+    expect(toolRegistry.search("照度").map((tool) => tool.slug)).toContain("lighting-illuminance");
+    expect(toolRegistry.search("接地").map((tool) => tool.slug)).toContain("wiring-color-grounding");
+    expect(toolRegistry.search("SELV").map((tool) => tool.slug)).toContain("ip-selv-safety");
     expect(toolRegistry.search("图片").map((tool) => tool.slug)).toEqual(expect.arrayContaining(["image-compress", "image-convert", "img-to-pdf", "image-crop"]));
+
+    // 强电搜索召回与分类隔离（不污染 ee 与 life）
+    const hits380V = toolRegistry.search("380V");
+    expect(hits380V.some((tool) => tool.slug === "ac-power-current")).toBe(true);
+    expect(hits380V.every((tool) => tool.category === "electrician")).toBe(true);
+    const squareWireHits = toolRegistry.search("平方线");
+    expect(squareWireHits.length).toBeGreaterThanOrEqual(1);
+    expect(squareWireHits.every((tool) => tool.category === "electrician")).toBe(true);
+    if (toolRegistry.getBySlug("cable-ampacity")) {
+      expect(squareWireHits.map((tool) => tool.slug)).toContain("cable-ampacity");
+    }
+
+    expect(toolRegistry.byCategory("ee")).toHaveLength(17);
+    expect(toolRegistry.byCategory("life")).toHaveLength(46);
+    expect(toolRegistry.byCategory("life").map((tool) => tool.slug)).toEqual(
+      expect.arrayContaining(["floor-material-calc", "tile-material-calc", "paint-material-calc", "wallpaper-calc"]),
+    );
+
     expect(getCategory("nav")?.icon).toBe("all");
+    expect(getCategory("electrician")).toMatchObject({ id: "electrician", label: "电工工具", icon: "lightning", color: "#16a34a" });
+    expect(categories.map((c) => c.id).slice(-3)).toEqual(["ee", "electrician", "puzzle"]);
     expect(toolRegistry.getBySlug("cn-mirrors")?.icon).toBe(getCategory("nav")?.icon);
+    expect(toolRegistry.getBySlug("ac-power-current")?.icon).toBe("lightning");
 
     const subset = toolRegistry.byCategory("life");
     expect(filterTools(subset, "  bmi ").map((tool) => tool.slug)).toEqual(["bmi"]);

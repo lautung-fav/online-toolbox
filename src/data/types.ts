@@ -17,6 +17,7 @@ export type IconKey =
   | "percent"
   | "calendar"
   | "circuitry"
+  | "lightning"
   | "arrow-left"
   | "arrow-right"
   | "shield";

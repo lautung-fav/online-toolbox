@@ -58,6 +58,24 @@ export const EXECUTOR_MANIFEST = [
     ],
   },
   {
+    id: "electrician",
+    coverage: "full",
+    slugs: [
+      "ac-power-current",
+      "load-demand-summary",
+      "power-factor-compensation",
+      "cable-ampacity",
+      "voltage-drop",
+      "conduit-tray-fill",
+      "breaker-rcd-selector",
+      "motor-star-delta",
+      "two-way-switch-wiring",
+      "lighting-illuminance",
+      "wiring-color-grounding",
+      "ip-selv-safety",
+    ],
+  },
+  {
     id: "expanded-text",
     coverage: "partial",
     slugs: [
