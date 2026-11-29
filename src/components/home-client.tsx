@@ -14,7 +14,7 @@ import {
   Star,
 } from "@phosphor-icons/react";
 import type { ToolDefinition } from "@/data/types";
-import { favoritesChangedEvent, favoritesStorageKey, parseIdList, recentStorageKey } from "@/lib/favorites";
+import { favoritesStorageKey, notifyFavoritesChanged, readStoredIdList, recentStorageKey, writeStoredIdList } from "@/lib/favorites";
 import type { HomeView } from "@/lib/home-view";
 import { sortToolsByPopularity } from "@/lib/popular-tools";
 import type { PopularityIndex } from "@/lib/popular-tools";
@@ -79,14 +79,10 @@ export function HomeClient({ popularity = null }: { popularity?: PopularityIndex
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
-      try {
-        const storedFavorites = JSON.parse(localStorage.getItem(favoritesStorageKey) ?? "null");
-        const storedRecent = JSON.parse(localStorage.getItem(recentStorageKey) ?? "null");
-        setFavoriteIds(parseIdList(storedFavorites));
-        setRecentIds(parseIdList(storedRecent));
-      } catch {
-        // A blocked or malformed localStorage should not prevent using the tools.
-      }
+      const storedFavorites = readStoredIdList(favoritesStorageKey);
+      const storedRecent = readStoredIdList(recentStorageKey);
+      if (storedFavorites !== null) setFavoriteIds(storedFavorites);
+      if (storedRecent !== null) setRecentIds(storedRecent);
       setHydrated(true);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -100,10 +96,10 @@ export function HomeClient({ popularity = null }: { popularity?: PopularityIndex
 
   useEffect(() => {
     if (!hydrated) return;
-    localStorage.setItem(favoritesStorageKey, JSON.stringify(favoriteIds));
-    localStorage.setItem(recentStorageKey, JSON.stringify(recentIds));
+    writeStoredIdList(favoritesStorageKey, favoriteIds);
+    writeStoredIdList(recentStorageKey, recentIds);
     // 收藏写入后广播变更事件，侧边栏计数即时刷新（事件本身无负载，读侧重读 localStorage）。
-    window.dispatchEvent(new CustomEvent(favoritesChangedEvent));
+    notifyFavoritesChanged();
   }, [favoriteIds, hydrated, recentIds]);
 
   const toolItems = toolRegistry.all();

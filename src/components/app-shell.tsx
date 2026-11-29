@@ -2,6 +2,7 @@
 
 import { List, Moon, Sun, Toolbox } from "@phosphor-icons/react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import type { ShellData } from "@/lib/shell-data";
 import { SidebarNav } from "./sidebar-nav";
@@ -18,15 +19,17 @@ interface AppShellProps {
 // 内容保持服务端渲染（ADR-0001）；客户端状态只限主题按钮、收藏计数、
 // 抽屉开关与搜索框。
 export function AppShell({ children, shell }: AppShellProps) {
-  const [drawerOpen, setDrawerOpen] = useState(false);
+  const pathname = usePathname();
+  const [openForPath, setOpenForPath] = useState<string | null>(null);
+  const drawerOpen = openForPath === pathname;
   const { darkMode, toggleTheme } = useTheme();
-  const closeDrawer = useCallback(() => setDrawerOpen(false), []);
+  const closeDrawer = useCallback(() => setOpenForPath(null), []);
 
   // ≤900px 抽屉：ESC 关闭（issue #34 决策 6）。
   useEffect(() => {
     if (!drawerOpen) return undefined;
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setDrawerOpen(false);
+      if (event.key === "Escape") setOpenForPath(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
@@ -36,7 +39,7 @@ export function AppShell({ children, shell }: AppShellProps) {
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-brand-area">
-          <button aria-expanded={drawerOpen} aria-label="打开导航菜单" className="topbar-menu-button" onClick={() => setDrawerOpen(true)} type="button"><List aria-hidden="true" size={20} /></button>
+          <button aria-controls="sidebar-nav" aria-expanded={drawerOpen} aria-label="打开导航菜单" className="topbar-menu-button" onClick={() => setOpenForPath(pathname)} type="button"><List aria-hidden="true" size={20} /></button>
           <Link className="brand-area" href="/">
             <span className="brand-mark"><Toolbox aria-hidden="true" size={21} weight="duotone" /></span>
             <span className="brand-name">工具箱</span>

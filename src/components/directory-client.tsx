@@ -33,7 +33,7 @@ export function DirectoryClient({
         <h1>{heading}</h1>
         <p>{description}</p>
       </div>
-      <form action="/search" className="directory-search" onSubmit={(event) => event.preventDefault()} role="search">
+      <form action="/search" aria-label="目录内筛选" className="directory-search" onSubmit={(event) => event.preventDefault()} role="search">
         <label className="visually-hidden" htmlFor="directory-query">搜索工具</label>
         <input id="directory-query" onChange={(event) => setQuery(event.target.value)} placeholder="搜索名称、分类或关键词" value={query} />
         <button className="primary-button" type="submit"><MagnifyingGlass size={16} /> 搜索</button>
