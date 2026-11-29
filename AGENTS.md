@@ -1,67 +1,47 @@
 # Online Toolbox Instructions
 
-## Product boundary
+## Product & Privacy Boundary
 
-This repository contains the Chinese online-toolbox MVP. The production app is the Next.js App Router application at the repository root.
+This repository contains the Chinese online-toolbox Next.js App Router MVP (home, category, search, tool-detail pages, and theme switching). The catalog mirrors a public directory snapshot plus locally added categories; authoritative tool and per-category totals are asserted in `src/lib/tool-registry.test.ts`. `ToolDefinition.coverage` must accurately report `full`, `partial`, or `catalog-only` execution.
 
-The app includes home, category, search, and tool-detail pages plus theme switching. The catalog mirrors a public directory snapshot plus locally added categories (for example electronics); the authoritative tool and per-category totals are asserted in `src/lib/tool-registry.test.ts`. `ToolDefinition.coverage` must distinguish full, partial, and catalog-only execution instead of overstating support. Tools process user text and files in the browser only. Do not add login, a database, a CMS, a business API, analytics payloads containing user input, or a silent upload fallback. The single deliberate exception is the popular-tools stats worker in `worker/` (Cloudflare Worker + D1), which stores only anonymous aggregate usage events (tool slug + timestamp); the IP feeds a 60-second rate-limit key that auto-expires and is never persisted — never user input or other personal data (see `docs/adr/0002-cloudflare-worker-popular-tools.md`).
+- **Browser-local execution**: All catalog tools process user text and files strictly in the browser, keeping user inputs out of server requests, logs, URL query strings, and silent upload fallbacks. Copy and download stay local, and browser capability limits or storage failures must surface visibly and recoverably.
+- **No accounts or user-data backend**: Never add login, a user database, a CMS, a business API, or analytics containing user input. The sole external service is `worker/` (Cloudflare Worker + D1, see `docs/adr/0002-cloudflare-worker-popular-tools.md`), which records only `{ slug, timestamp }` usage events and feeds an expiring 60-second rate-limit key from the caller IP without persisting personal data.
 
-## Architecture rules
+## Architecture Rules
 
-- Keep the typed catalog in `src/data/tools.ts`; `ToolDefinition` and `ToolRegistry` are the main public seam.
-- Keep catalog pages, metadata, structured content, and stable copy in Server Components.
-- Keep browser APIs, state, localStorage, theme, clipboard, canvas, and file processing in Client Components.
-- Do not pass component instances or functions through the catalog from Server Components. Use stable icon and executor identifiers.
+- Keep the typed catalog in `src/data/tools.ts`, with `ToolDefinition` and `ToolRegistry` as the catalog seam.
+- Keep catalog pages, metadata, structured content, and stable copy in Server Components; keep browser APIs, `localStorage`, clipboard, canvas, and file processing in Client Components.
+- Pass only serializable values (stable icon and executor identifiers) across the Server/Client catalog boundary.
 - Use async `params` and `searchParams` types for App Router pages.
-- Any user-provided text or file must remain out of server requests, logs, and URL query strings.
+- Preserve the blue, white, and slate visual system, layout composition, responsive behavior, and Phosphor icon family.
 
-## Visual rules
+## Core Seams
 
-Preserve the clean blue, white, and slate visual system, generous spacing, sidebar/header composition, tool rows, recommendation panel, and responsive behavior. Do not invent a competing visual direction. Use the existing Phosphor icon family.
+- `src/data/tools.ts` & `src/data/executor-manifest.ts`: Typed catalog, active tool executor groups, coverage overrides, and `ToolWorkspace` dispatch (`{ toolId: string }`).
+- `src/data/categories.ts`: Single source of truth for categories, colors, and navigation icons.
+- `src/lib/visitor-state.ts`: Catalog-free `useSyncExternalStore` store for device favorites (`[]` default) and MRU-8 recent tools.
+- `src/lib/popular-tools.ts` & `worker/src/index.d.ts`: Stats protocol and Worker type declarations (`tsconfig.json` has `allowJs: false`, so TypeScript/Vitest imports of `worker/src/index.js` rely on sibling `worker/src/index.d.ts`).
+- `src/lib/shell-navigation.ts` & `src/lib/tool-search.ts`: Zero-catalog shell view/URL/keyboard helpers and shared search predicate.
+- `src/lib/audio-pcm.ts`, `src/lib/format.ts` & `src/components/tools/shared.tsx`: Shared PCM/WAV codecs, XML/byte/error helpers, `useObjectUrl`, `ToolIntro`, and `ToolError`.
 
 ## Workflow
 
-Work vertically by ticket. Before closing a ticket:
+Work vertically by ticket; finish verification, standards/spec review, and commit one coherent change before starting the next refactor:
 
 1. Add or update behavior tests at the public seam.
-2. Run `npm run typecheck`, `npm run lint`, and the relevant test command.
-3. Run the production build when the ticket changes routing or bundling.
-4. Verify the rendered flow in a browser at desktop and mobile widths when UI changes.
-5. Run the standards/spec review against the ticket diff, then commit one coherent change.
-
-## Commands
-
-```bash
-npm install
-npm run dev
-npm run typecheck
-npm run lint
-npm test
-npm run build
-npm run start
-```
-
-## Privacy acceptance criteria
-
-The first 15 tools must work without a network request carrying the original input or file. Browser capability limits and processing failures must be visible, actionable, and recoverable. Copy and download actions are local browser operations.
+2. Run `npm run typecheck`, `npm run lint`, and `npm test` (also `npm run build` when changing routing or bundling).
+3. Verify rendered desktop and mobile flows in a browser when UI changes.
+4. Review the diff against `CODING_STANDARDS.md`, then commit one coherent change.
 
 ## Deployment
 
-The root app is deployed to Cloudflare Workers via `@opennextjs/cloudflare` (`npm run deploy`; requires Next >= 16.4.5, ISR incremental cache on KV + DO queue — see `docs/adr/0003-cloudflare-workers-migration.md`). Vercel is no longer used. The popular-tools stats worker (`worker/`) deploys separately (`npx wrangler deploy --config worker/wrangler.toml`, see `worker/README.md`) and is read by the app through `NEXT_PUBLIC_STATS_URL`; `NEXT_PUBLIC_*` values are build-time inlined. Never commit `.env` files, or generated `.vercel/` / `.wrangler/` / `.open-next/` state.
+The root app deploys to Cloudflare Workers via `@opennextjs/cloudflare` (`npm run deploy`; Next >= 16.4.5, ISR incremental cache on KV + DO queue — see `docs/adr/0003-cloudflare-workers-migration.md`). The stats worker deploys separately via `npx wrangler deploy --config worker/wrangler.toml` (see `worker/README.md`) and connects through build-time inlined `NEXT_PUBLIC_STATS_URL`. Keep `.env*`, `.vercel/`, `.wrangler/`, and `.open-next/` untracked.
 
-## Agent skills
+## References
 
-### Issue tracker
-
-Issues 以 GitHub issue 记录在 `lautung/online-toolbox`，详见 `docs/agents/issue-tracker.md`。
-
-### Triage labels
-
-五个默认规范标签：`needs-triage`、`needs-info`、`ready-for-agent`、`ready-for-human`、`wontfix`，详见 `docs/agents/triage-labels.md`。
-
-### Domain docs
-
-产品术语见 `CONTEXT.md`（或按需创建的 `GLOSSARY.md`），架构决策见 `docs/adr/`，详见 `docs/agents/domain.md`。
+- **Coding standards (reviewing diffs, adding tools, or writing cross-seam tests)**: Read `CODING_STANDARDS.md`.
+- **Domain glossary & ADRs (product terms, copy, or design decisions)**: Read `CONTEXT.md`, `docs/adr/`, and `docs/agents/domain.md`.
+- **Issues & triage labels (`lautung/online-toolbox`)**: Read `docs/agents/issue-tracker.md` and `docs/agents/triage-labels.md`.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
