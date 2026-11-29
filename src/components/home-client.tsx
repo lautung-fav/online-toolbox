@@ -15,7 +15,7 @@ import {
 } from "@phosphor-icons/react";
 import type { ToolDefinition } from "@/data/types";
 import type { HomeView } from "@/lib/home-view";
-import { sortToolsByPopularity } from "@/lib/popular-tools";
+import { hasPopularityData, sortToolsByPopularity } from "@/lib/popular-tools";
 import type { PopularityIndex } from "@/lib/popular-tools";
 import { toolRegistry } from "@/lib/tool-registry";
 import { resolveOrderedTools, visitorStore } from "@/lib/visitor-state";
@@ -94,7 +94,7 @@ export function HomeClient({ popularity = null }: { popularity?: PopularityIndex
   const visibleTools = showAll || viewMode !== "all" ? filteredTools : filteredTools.slice(0, 8);
   const activeLabel = viewMode === "favorites" ? "我的收藏" : viewMode === "recent" ? "最近使用" : "全部工具";
   // 热门工具标注（见 CONTEXT.md）：仅在有热度数据时显示，否则排序已退化为目录序。
-  const showPopularityHint = Boolean(popularity && Object.keys(popularity).length) && viewMode === "all";
+  const showPopularityHint = hasPopularityData(popularity) && viewMode === "all";
 
   const showToast = (message: string) => setToast(message);
   const openTool = (tool: ToolDefinition) => {
