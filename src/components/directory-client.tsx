@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ArrowLeft, ArrowRight, MagnifyingGlass } from "@phosphor-icons/react";
 import type { ToolDefinition } from "@/data/types";
+import { filterTools } from "@/lib/tool-search";
 import { ToolIcon } from "./icon";
 
 // 分类/搜索页正文（issue #34 决策 2）：SiteHeader 取消，顶栏与侧边栏由
@@ -20,11 +21,7 @@ export function DirectoryClient({
   initialQuery?: string;
 }) {
   const [query, setQuery] = useState(initialQuery);
-  const filteredTools = useMemo(() => {
-    const normalized = query.trim().toLocaleLowerCase("zh-CN");
-    if (!normalized) return tools;
-    return tools.filter((tool) => [tool.title, tool.description, tool.categoryLabel, ...tool.keywords].join(" ").toLocaleLowerCase("zh-CN").includes(normalized));
-  }, [query, tools]);
+  const filteredTools = useMemo(() => filterTools(tools, query), [query, tools]);
 
   return (
     <div className="directory-page">

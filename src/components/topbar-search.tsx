@@ -3,7 +3,7 @@
 import { MagnifyingGlass, X } from "@phosphor-icons/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { isSearchShortcut } from "@/lib/keyboard";
+import { buildSearchHref, isSearchShortcut } from "@/lib/shell-navigation";
 
 const searchPlaceholder = "快速启动：搜索工具（如：图片压缩、PDF 合并）";
 
@@ -53,8 +53,8 @@ export function TopbarSearch() {
 
   const submitSearch = (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const normalized = value.trim();
-    if (normalized) router.push(`/search?q=${encodeURIComponent(normalized)}`);
+    const href = buildSearchHref(value);
+    if (href) router.push(href);
   };
 
   return (

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { DirectoryClient } from "@/components/directory-client";
-import { categories } from "@/data/categories";
+import { categories, getCategory } from "@/data/categories";
 import { toolRegistry } from "@/lib/tool-registry";
 
 export function generateStaticParams() {
@@ -12,7 +12,7 @@ type CategoryPageProps = { params: Promise<{ slug: string }> };
 
 export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const category = categories.find((item) => item.id === slug);
+  const category = getCategory(slug);
   if (!category) return {};
   return {
     title: category.label,
@@ -29,7 +29,7 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
   const { slug } = await params;
-  const category = categories.find((item) => item.id === slug);
+  const category = getCategory(slug);
   if (!category) notFound();
   return <DirectoryClient description={category.description} heading={category.label} tools={toolRegistry.byCategory(category.id)} />;
 }

@@ -1,17 +1,3 @@
-export const categoryIds = [
-  "nav",
-  "pdf",
-  "image",
-  "media",
-  "dev",
-  "chinese",
-  "life",
-  "finance",
-  "css",
-  "ee",
-  "puzzle",
-] as const;
-
 // The registry is deliberately open-ended: the catalog is data-driven and may
 // add a category without requiring every client component to be rewritten.
 export type CategoryId = string;

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { categories } from "@/data/categories";
+import { categories, getCategory } from "@/data/categories";
 import { validateExecutorManifest } from "@/data/executor-manifest";
 import { ToolRegistry, toolRegistry, validateToolRegistry } from "./tool-registry";
+import { filterTools } from "./tool-search";
 
 describe("ToolRegistry", () => {
   it("contains the target catalog count and preserves its category totals", () => {
@@ -26,6 +27,12 @@ describe("ToolRegistry", () => {
     expect(toolRegistry.getBySlug("cn-mirrors")?.coverage).toBe("partial");
     expect(toolRegistry.search("BMI").map((tool) => tool.slug)).toEqual(["bmi"]);
     expect(toolRegistry.search("图片").map((tool) => tool.slug)).toEqual(expect.arrayContaining(["image-compress", "image-convert", "img-to-pdf", "image-crop"]));
+    expect(getCategory("nav")?.icon).toBe("all");
+    expect(toolRegistry.getBySlug("cn-mirrors")?.icon).toBe(getCategory("nav")?.icon);
+
+    const subset = toolRegistry.byCategory("life");
+    expect(filterTools(subset, "  bmi ").map((tool) => tool.slug)).toEqual(["bmi"]);
+    expect(filterTools(subset, "")).toBe(subset);
   });
 
   it("has no catalog or manifest contract errors", () => {

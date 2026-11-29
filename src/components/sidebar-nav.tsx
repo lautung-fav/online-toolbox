@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useSyncExternalStore } from "react";
 import { CaretLeft, Clock, Star } from "@phosphor-icons/react";
-import { parseHomeViewParam, type HomeView } from "@/lib/home-view";
+import { activeCategoryFor, parseHomeViewParam, type HomeView } from "@/lib/shell-navigation";
 import type { ShellData } from "@/lib/shell-data";
 import { countValidIds, visitorStore } from "@/lib/visitor-state";
 import { ToolIcon } from "./icon";
@@ -69,14 +69,6 @@ function SidebarPersonalLinks({
   const searchParams = useSearchParams();
   const activeView: HomeView = pathname === "/" ? parseHomeViewParam(searchParams.get("view")) : "all";
   return <SidebarPersonalLinksList activeView={activeView} onClose={onClose} toolCategoryBySlug={toolCategoryBySlug} />;
-}
-
-function activeCategoryFor(pathname: string, toolCategoryBySlug: Readonly<Record<string, string>>): string | undefined {
-  const categoryMatch = /^\/category\/([^/]+)$/.exec(pathname);
-  if (categoryMatch) return categoryMatch[1];
-  const toolMatch = /^\/tools\/([^/]+)$/.exec(pathname);
-  if (toolMatch) return toolCategoryBySlug[toolMatch[1]];
-  return undefined;
 }
 
 interface SidebarNavProps {

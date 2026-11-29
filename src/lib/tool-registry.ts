@@ -2,6 +2,7 @@ import { categories } from "@/data/categories";
 import { validateExecutorManifest } from "@/data/executor-manifest";
 import { toolDefinitions } from "@/data/tools";
 import type { CategoryId, ToolDefinition } from "@/data/types";
+import { filterTools } from "./tool-search";
 
 export class ToolRegistry {
   private readonly tools: readonly ToolDefinition[];
@@ -25,14 +26,7 @@ export class ToolRegistry {
   }
 
   search(query: string): readonly ToolDefinition[] {
-    const normalized = query.trim().toLocaleLowerCase("zh-CN");
-    if (!normalized) return this.tools;
-    return this.tools.filter((tool) =>
-      [tool.title, tool.description, tool.categoryLabel, ...tool.keywords]
-        .join(" ")
-        .toLocaleLowerCase("zh-CN")
-        .includes(normalized),
-    );
+    return filterTools(this.tools, query);
   }
 
   categoryCount(category: CategoryId): number {

@@ -1,13 +1,6 @@
 // Snapshot of the 225 tool links visible in https://www.toolbox365.cn/ on 2026-08-09.
 // These are catalog seeds only; they do not claim that the tools are implemented here.
 
-export interface ExpandedCategorySeed {
-  readonly id: string;
-  readonly label: string;
-  readonly description: string;
-  readonly icon: string;
-}
-
 export interface ExpandedToolSeed {
   readonly slug: string;
   readonly title: string;
@@ -16,20 +9,6 @@ export interface ExpandedToolSeed {
   readonly iconEmoji: string;
   readonly keywords: readonly string[];
 }
-
-export const expandedCategorySeeds = [
-  { id: "nav", label: "导航资源", description: "开发与网络使用中的公共服务、协议、端口和模型信息速查工具。", icon: "🧭" },
-  { id: "pdf", label: "PDF 工具", description: "合并、拆分、转换、编辑、压缩、加密和对比 PDF 文件。", icon: "📄" },
-  { id: "image", label: "图片", description: "生成、转换、压缩、裁剪、编辑图片并处理图像信息。", icon: "🖼️" },
-  { id: "media", label: "音频/视频", description: "处理视频、音频、字幕和跨设备摄像头素材。", icon: "🎬" },
-  { id: "dev", label: "文本与开发", description: "文本处理、数据转换、代码、文件格式和开发调试工具。", icon: "🔧" },
-  { id: "chinese", label: "中文语言", description: "汉字、拼音、简繁、古诗词与中文输入相关工具。", icon: "🀄" },
-  { id: "life", label: "生活与杂务", description: "日常计划、计时、健康、打印、测量和生活查询工具。", icon: "🧮" },
-  { id: "finance", label: "财务与计算", description: "贷款、税费、投资、汇率和消费决策计算工具。", icon: "💰" },
-  { id: "css", label: "CSS 生成器", description: "可视化生成渐变、阴影、曲线、圆角、剪切路径和布局 CSS。", icon: "🎨" },
-  { id: "ee", label: "电子工程", description: "欧姆定律、分压/反馈、E 系列与色环等电子工程计算工具。", icon: "⚡" },
-  { id: "puzzle", label: "益智游戏", description: "通过魔方、棋局和翻卡游戏进行休闲益智练习。", icon: "🧩" },
-] as const satisfies readonly ExpandedCategorySeed[];
 
 export const expandedToolSeeds = [
   {

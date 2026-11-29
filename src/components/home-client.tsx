@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
@@ -14,13 +15,24 @@ import {
   Star,
 } from "@phosphor-icons/react";
 import type { ToolDefinition } from "@/data/types";
-import type { HomeView } from "@/lib/home-view";
 import { hasPopularityData, sortToolsByPopularity } from "@/lib/popular-tools";
 import type { PopularityIndex } from "@/lib/popular-tools";
+import { parseHomeViewParam, type HomeView } from "@/lib/shell-navigation";
 import { toolRegistry } from "@/lib/tool-registry";
 import { resolveOrderedTools, visitorStore } from "@/lib/visitor-state";
-import { HomeViewParam } from "./home-view-param";
 import { ToolIcon } from "./icon";
+
+// 首页 ?view= 读取（issue #34）：收拢在独立 Suspense 子组件内，避免静态渲染时 CSR 裁剪波及首页正文。
+function HomeViewParam({ onView }: { onView: (view: HomeView) => void }) {
+  const searchParams = useSearchParams();
+  const view = parseHomeViewParam(searchParams.get("view"));
+
+  useEffect(() => {
+    onView(view);
+  }, [onView, view]);
+
+  return null;
+}
 
 function IconBox({ icon, color, size = 22 }: Pick<ToolDefinition, "icon" | "color"> & { size?: number }) {
   return <span className="icon-box" style={{ "--icon-color": color } as React.CSSProperties}><ToolIcon color={color} icon={icon} size={size} /></span>;
