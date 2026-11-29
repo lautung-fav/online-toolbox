@@ -1,10 +1,11 @@
 import type { MetadataRoute } from "next";
 import { categories } from "@/data/categories";
+import { resolveSiteUrl } from "@/lib/site-url";
 import { toolRegistry } from "@/lib/tool-registry";
 
 export const dynamic = "force-static";
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://online-toolbox-bpc.pages.dev";
+const siteUrl = resolveSiteUrl();
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const now = new Date();

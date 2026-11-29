@@ -29,7 +29,7 @@ test.describe("Online Toolbox Cloudflare preview smoke", () => {
     expect(errorBody.error).toBe("origin_not_allowed");
   });
 
-  test("search navigation, popular-tools ranking, and representative browser-local tools work end-to-end", async ({ page }) => {
+  test("search navigation, popular-tools ranking, and representative browser-local tools work end-to-end", async ({ page, browser }) => {
     await page.goto("/");
 
     const searchInput = page.getByLabel("搜索工具");
@@ -53,15 +53,22 @@ test.describe("Online Toolbox Cloudflare preview smoke", () => {
     await page.getByRole("button", { name: "编码为 Base64" }).click();
     await expect(page.locator(".result-box")).toContainText("aGVsbG8gd29ybGQ=");
 
-    // Returning to home should load /api/stats/top and reflect recorded popularity.
-    const topResponsePromise = page.waitForResponse(
-      (res) => res.url().includes("/api/stats/top") && res.request().method() === "GET",
-    );
-    await page.goto("/");
-    const topResponse = await topResponsePromise;
-    expect(topResponse.status()).toBe(200);
-    await expect(page.locator(".popularity-hint")).toContainText("热门 · 按最近 30 天使用量排序");
-    await expect(page.locator(".tool-list .tool-row-main").first()).toHaveAttribute("href", "/tools/base64");
+    // Use a fresh context (no max-age=300 disk cache from the initial "/" load) to verify
+    // cross-visitor popularity ranking on home.
+    const freshContext = await browser.newContext();
+    try {
+      const freshPage = await freshContext.newPage();
+      const topResponsePromise = freshPage.waitForResponse(
+        (res) => res.url().includes("/api/stats/top") && res.request().method() === "GET",
+      );
+      await freshPage.goto("/");
+      const topResponse = await topResponsePromise;
+      expect(topResponse.status()).toBe(200);
+      await expect(freshPage.locator(".popularity-hint")).toContainText("热门 · 按最近 30 天使用量排序");
+      await expect(freshPage.locator(".tool-list .tool-row-main").first()).toHaveAttribute("href", "/tools/base64");
+    } finally {
+      await freshContext.close();
+    }
 
     await page.goto("/tools/calculator");
     await page.locator("#expression").fill("(15 + 25) * 2");
