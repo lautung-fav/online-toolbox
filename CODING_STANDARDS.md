@@ -23,6 +23,10 @@ Judgement-call engineering standards for Online Toolbox. Apply every applicable 
 - Give every active tool group component uniform `{ toolId: string }` props and register it once in `src/data/executor-manifest.ts` so `ToolWorkspace` (`src/components/tool-workspace.tsx`) stays exhaustive without type assertions.
 - Pass only serializable primitives, icon keys, and executor string identifiers across the Server/Client boundary from `src/data/tools.ts` and `src/lib/shell-data.ts`.
 
+## Architecture & Visual Discipline
+
+- Preserve the blue, white, and slate visual system, layout composition, responsive behavior, and Phosphor icon family (`@phosphor-icons/react`).
+
 ## Bundle & Navigation Discipline
 
 - Persistent shell components (`app-shell.tsx`, `sidebar-nav.tsx`, `topbar-search.tsx`), `directory-client.tsx`, and light client helpers (`visitor-state.ts`, `tool-search.ts`, `shell-navigation.ts`) stay catalog-free so category, search, and tool pages never pull `src/data/expanded-tool-seeds.ts` into their client JS bundle. `eslint.config.mjs` enforces the import fence; keep server-assembled `ShellData` (`src/lib/shell-data.ts`) as the boundary.
@@ -32,7 +36,7 @@ Judgement-call engineering standards for Online Toolbox. Apply every applicable 
 - Write behavior tests against public module seams (`ToolRegistry`, `visitor-state`, `popular-tools`, `shell-navigation`, `tool-search`, and pure parsers/codecs).
 - Inject in-memory adapters (`StorageLike`, `fetchImpl`, in-memory D1/KV fakes) to verify contracts cleanly; avoid regex-scraping source files or duplicating implementation constants in tests.
 - Cover bounds, parameter clamping, malformed inputs, and bidirectional codecs/round-trips.
-- Automated browser profiles can retain `localStorage` across runs: verify clean first-visit empty-state invariants in unit tests with a fresh `StorageLike` store, and batch local `next build && next start` verification passes per ticket at desktop and mobile viewports when UI changes.
+- Automated browser profiles can retain `localStorage` across runs: verify clean first-visit empty-state invariants in unit tests with a fresh `StorageLike` store, and run `npm run test:e2e` (plus targeted desktop/mobile checks when UI changes).
 
 ## Domain Terminology
 

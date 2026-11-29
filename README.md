@@ -34,7 +34,7 @@
 
 ## 热门工具
 
-首页浏览视图按全站匿名使用量（最近 30 天）排序：访问某个工具页计一次使用事件，使用越多的工具排得越靠前。事件由同源接口 `/api/stats/events` 写入 D1 并由首页直连 D1 聚合；未初始化或无数据时回退目录顺序。术语见 [`CONTEXT.md`](./CONTEXT.md)。
+首页浏览视图按全站匿名使用量（最近 30 天）排序：访问某个工具页计一次使用事件，使用越多的工具排得越靠前。事件由同源 Pages Function `/api/stats/events` 写入 D1，首页挂载后请求带 1 小时边缘缓存的 `/api/stats/top`（并结合 `localStorage` 本地缓存静默更新）动态重排；未初始化或无数据时回退目录顺序。术语见 [`CONTEXT.md`](./CONTEXT.md)。
 
 ## 本地开发
 
@@ -54,6 +54,10 @@ npm run build
 
 ## 部署
 
-应用通过 [OpenNext for Cloudflare](https://opennext.js.org/cloudflare) 部署到单一 Cloudflare Worker（`npm run deploy`，要求 Next >= 16.4.5；首页热门排行的 1 小时 ISR 刷新依赖 KV 增量缓存 + Durable Object 队列，热门统计复用同一 Worker 内的 Route Handlers、D1、THROTTLE KV 与 `worker.mjs` 定时清理任务）。D1 表结构见 [`db/schema.sql`](./db/schema.sql)。`NEXT_PUBLIC_SITE_URL` 在构建期内联，改动后需重新构建部署。详见 [`docs/adr/0003-cloudflare-workers-migration.md`](./docs/adr/0003-cloudflare-workers-migration.md) 与 [`docs/adr/0004-merge-stats-into-main-worker.md`](./docs/adr/0004-merge-stats-into-main-worker.md)。
+静态站点（Next.js `output: "export"` 输出到 `out/`）与热门统计 Pages Functions（[`functions/api/stats/`](./functions/api/stats)）一起部署到 **Cloudflare Pages**（本地预览可用 `npm run preview`，手动发布可用 `npm run deploy`；复用同源 D1 `DB` 与 `THROTTLE` KV，`/api/stats/top` 通过 `s-maxage=3600` 在 Cloudflare CDN 边缘缓存 1 小时，过期事件由 [`.github/workflows/prune-stats.yml`](./.github/workflows/prune-stats.yml) 每日定时清理）。
+
+- **D1 迁移**：迁移文件位于 [`db/migrations/`](./db/migrations)，由 CI 在部署前自动执行 `wrangler d1 migrations apply online-toolbox-stats --remote`。
+- **构建变量与 CI 凭据**：`NEXT_PUBLIC_SITE_URL` 在构建期内联，可在 GitHub **Repository Variables**（而非 Environment Variables，因为 `verify` 阶段先于 `deploy` 构建产物）配置 `NEXT_PUBLIC_SITE_URL` 为你的自定义域名（默认回退 `https://online-toolbox-bpc.pages.dev`）；GitHub Environment `Production` 中的 `CLOUDFLARE_API_TOKEN` 需具备 Cloudflare Pages、Workers KV Storage 与 D1 的 Edit 权限。
+- **架构决策**：详见 [`docs/adr/0005-cloudflare-pages-migration.md`](./docs/adr/0005-cloudflare-pages-migration.md)。
 
 工程规范和隐私边界见 [`AGENTS.md`](./AGENTS.md)，产品术语见 [`CONTEXT.md`](./CONTEXT.md)。

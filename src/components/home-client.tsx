@@ -15,7 +15,7 @@ import {
   Star,
 } from "@phosphor-icons/react";
 import type { ToolDefinition } from "@/data/types";
-import { hasPopularityData, sortToolsByPopularity } from "@/lib/popular-tools";
+import { hasPopularityData, popularityStore, refreshPopularity, sortToolsByPopularity } from "@/lib/popular-tools";
 import type { PopularityIndex } from "@/lib/popular-tools";
 import { parseHomeViewParam, type HomeView } from "@/lib/shell-navigation";
 import { toolRegistry } from "@/lib/tool-registry";
@@ -75,17 +75,30 @@ function ToolCard({
 // 首页正文（issue #34 决策 3/4）：顶栏与侧边栏由共享外壳提供；分类点击
 // 改为跳转分类页（侧边栏承担分类导航），首页不再有筛选逻辑；收藏/最近
 // 使用视图由 /?view= 参数驱动（HomeViewParam 客户端读取）。
-export function HomeClient({ popularity = null }: { popularity?: PopularityIndex | null }) {
+export function HomeClient({ popularity }: { popularity?: PopularityIndex | null }) {
   const [viewMode, setViewMode] = useState<HomeView>("all");
   const { favoriteIds, recentIds } = useSyncExternalStore(
     visitorStore.subscribe,
     visitorStore.getSnapshot,
     visitorStore.getServerSnapshot,
   );
+  const livePopularity = useSyncExternalStore(
+    popularityStore.subscribe,
+    popularityStore.getSnapshot,
+    popularityStore.getServerSnapshot,
+  );
+  const effectivePopularity = popularity !== undefined ? popularity : livePopularity;
   const [manageFavorites, setManageFavorites] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const [toast, setToast] = useState("");
   const [recommendationOffset, setRecommendationOffset] = useState(0);
+
+  useEffect(() => {
+    if (popularity !== undefined) return undefined;
+    const controller = new AbortController();
+    void refreshPopularity(popularityStore, { signal: controller.signal });
+    return () => controller.abort();
+  }, [popularity]);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -99,14 +112,14 @@ export function HomeClient({ popularity = null }: { popularity?: PopularityIndex
   const filteredTools = useMemo(() => {
     if (viewMode === "favorites") return favoriteTools;
     if (viewMode === "recent") return resolveOrderedTools(recentIds, toolById);
-    return sortToolsByPopularity(toolItems, popularity);
-  }, [favoriteTools, popularity, recentIds, toolById, toolItems, viewMode]);
+    return sortToolsByPopularity(toolItems, effectivePopularity);
+  }, [effectivePopularity, favoriteTools, recentIds, toolById, toolItems, viewMode]);
   const recommendationTools = ["image-convert", "base64", "calculator", "regex", "bmi"].map((id) => toolById.get(id)).filter((tool): tool is ToolDefinition => Boolean(tool));
   const rotatedRecommendations = recommendationTools.map((_, index) => recommendationTools[(index + recommendationOffset) % recommendationTools.length]);
   const visibleTools = showAll || viewMode !== "all" ? filteredTools : filteredTools.slice(0, 8);
   const activeLabel = viewMode === "favorites" ? "我的收藏" : viewMode === "recent" ? "最近使用" : "全部工具";
   // 热门工具标注（见 CONTEXT.md）：仅在有热度数据时显示，否则排序已退化为目录序。
-  const showPopularityHint = hasPopularityData(popularity) && viewMode === "all";
+  const showPopularityHint = hasPopularityData(effectivePopularity) && viewMode === "all";
 
   const showToast = (message: string) => setToast(message);
   const openTool = (tool: ToolDefinition) => {

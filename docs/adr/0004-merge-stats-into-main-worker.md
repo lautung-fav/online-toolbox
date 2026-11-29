@@ -19,3 +19,7 @@ Merge `online-toolbox-stats` into the single `online-toolbox` Cloudflare Worker:
 - Single deployment target (`npm run deploy` from repo root) and single Worker on Cloudflare.
 - Local `npm run dev` exercises both UI and stats Route Handlers against local Wrangler D1/KV simulation via `initOpenNextCloudflareForDev()`.
 - The legacy `worker/` directory and `NEXT_PUBLIC_STATS_URL` build env var are removed; D1 schema lives in `db/schema.sql`.
+
+## Amendment (2026-11-29)
+
+D1 schema management has moved from the standalone `db/schema.sql` file to Wrangler D1 migrations under `db/migrations/` (`migrations_dir` in `wrangler.jsonc`), applied automatically before Worker deployment in CI.

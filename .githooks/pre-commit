@@ -4,3 +4,17 @@ set -eu
 npm run typecheck
 npm run lint
 npm test
+
+staged_files="$(git diff --cached --name-only --diff-filter=ACM || true)"
+
+if printf '%s\n' "$staged_files" | grep -qE '^(wrangler\.jsonc|cloudflare-env\.d\.ts|package\.json|package-lock\.json)$'; then
+  npm run cf-typecheck
+fi
+
+if printf '%s\n' "$staged_files" | grep -qE '^\.github/workflows/'; then
+  if command -v actionlint >/dev/null 2>&1; then
+    npm run lint:ci
+  else
+    echo "pre-commit: actionlint not found; skipping local workflow lint (install via: brew install actionlint)" >&2
+  fi
+fi

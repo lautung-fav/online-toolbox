@@ -228,5 +228,5 @@ export async function handleStatsTopRequest(request: Request, env: StatsBindings
     limit: url.searchParams.get("limit"),
   });
 
-  return jsonResponse(payload, 200, { "Cache-Control": "public, max-age=300" });
+  return jsonResponse(payload, 200, { "Cache-Control": "public, max-age=300, s-maxage=3600" });
 }

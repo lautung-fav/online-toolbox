@@ -8,13 +8,19 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "lint:ci": "actionlint",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "test:e2e": "playwright test",
+    "build:cf": "next build",
+    "preview": "next build && wrangler pages dev out",
+    "deploy": "next build && wrangler pages deploy out",
+    "deploy:prebuilt": "wrangler pages deploy out",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
-    "hooks:install": "git config core.hooksPath .githooks"
+    "cf-typecheck": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts --check",
+    "hooks:install": "git config core.hooksPath .githooks",
+    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
@@ -25,7 +31,7 @@
     "react-dom": "^19.2.0"
   },
   "devDependencies": {
-    "@opennextjs/cloudflare": "^1.20.19",
+    "@playwright/test": "^1.65.1",
     "@types/node": "^26.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",

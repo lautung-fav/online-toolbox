@@ -1,15 +1,20 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { toolRegistry } from "@/lib/tool-registry";
 import {
+  buildPopularityIndex,
+  createPopularityStore,
+  fetchTopPopularity,
   hasPopularityData,
+  POPULARITY_CACHE_KEY,
   POPULARITY_TOP_LIMIT,
+  refreshPopularity,
   reportToolUsage,
   sortToolsByPopularity,
   STATS_EVENTS_PATH,
   STATS_SLUG_PATTERN,
+  STATS_TOP_PATH,
   type StatsFetch,
 } from "./popular-tools";
-import { fetchPopularity } from "./popular-tools-server";
 import {
   handleStatsEventRequest,
   handleStatsTopRequest,
@@ -17,6 +22,7 @@ import {
   type StatsBindings,
   type StatsD1PreparedStatement,
 } from "./stats-store";
+import type { StorageEventLike, StorageEventTargetLike, StorageLike } from "./visitor-state";
 
 interface UsageRow {
   slug: string;
@@ -272,7 +278,7 @@ describe("stats store route handlers & cron cleanup", () => {
       env,
     );
     expect(lowRes.status).toBe(200);
-    expect(lowRes.headers.get("Cache-Control")).toBe("public, max-age=300");
+    expect(lowRes.headers.get("Cache-Control")).toBe("public, max-age=300, s-maxage=3600");
     const lowBody = (await lowRes.json()) as { windowDays: number; top: Array<{ slug: string; count: number }> };
     expect(lowBody.windowDays).toBe(1);
     expect(getLastTopLimit()).toBe(1);
@@ -341,8 +347,36 @@ describe("stats store route handlers & cron cleanup", () => {
   });
 });
 
-describe("popular-tools client & server integration", () => {
-  it("completes reportToolUsage -> stats handler -> fetchPopularity -> sortToolsByPopularity round-trip", async () => {
+function createMemoryStorage(): { storage: StorageLike; data: Map<string, string> } {
+  const data = new Map<string, string>();
+  return {
+    data,
+    storage: {
+      getItem: (key) => data.get(key) ?? null,
+      setItem: (key, value) => {
+        data.set(key, value);
+      },
+    },
+  };
+}
+
+function createFakeEventTarget(): StorageEventTargetLike & { dispatch(key: string | null): void } {
+  const listeners = new Set<(event: StorageEventLike) => void>();
+  return {
+    addEventListener(_type, listener) {
+      listeners.add(listener);
+    },
+    removeEventListener(_type, listener) {
+      listeners.delete(listener);
+    },
+    dispatch(key) {
+      listeners.forEach((listener) => listener({ key }));
+    },
+  };
+}
+
+describe("popular-tools client & Pages Functions integration", () => {
+  it("completes reportToolUsage -> Pages Function -> fetchTopPopularity -> popularityStore -> sortToolsByPopularity round-trip", async () => {
     const origin = "https://toolbox.example.test";
     const { env } = createFakeStatsBindings();
     const pending: Array<Promise<Response>> = [];
@@ -393,38 +427,113 @@ describe("popular-tools client & server integration", () => {
     // Wait a microtask for fire-and-forget fetchImpl events to finish inserting.
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    const popularity = await fetchPopularity({ db: env.DB });
-    expect(popularity).toEqual({ bmi: 2, json: 1 });
+    const { storage, data } = createMemoryStorage();
+    const store = createPopularityStore({ storage, eventTarget: null, now: () => 1_000_000 });
+    expect(store.getServerSnapshot()).toBeNull();
+    expect(store.getSnapshot()).toBeNull();
 
-    const sorted = sortToolsByPopularity(toolRegistry.all(), popularity);
+    const ok = await refreshPopularity(store, {
+      fetchImpl: (input) => {
+        expect(input).toBe(STATS_TOP_PATH);
+        return handleStatsTopRequest(new Request(`${origin}${input}`), env);
+      },
+    });
+    expect(ok).toBe(true);
+    expect(store.getSnapshot()).toEqual({ bmi: 2, json: 1 });
+    expect(data.has(POPULARITY_CACHE_KEY)).toBe(true);
+
+    const sorted = sortToolsByPopularity(toolRegistry.all(), store.getSnapshot());
     expect(sorted[0].slug).toBe("bmi");
     expect(sorted[1].slug).toBe("json");
   });
 
-  it("degrades silently when DB is absent and logs fallback when D1 query throws", async () => {
-    const logger = { error: vi.fn() };
+  it("hydrates from localStorage cache, expires stale entries, syncs storage events, and keeps cache on fetch failure", async () => {
+    let now = 10_000;
+    const { storage, data } = createMemoryStorage();
+    const eventTarget = createFakeEventTarget();
+    storage.setItem(
+      POPULARITY_CACHE_KEY,
+      JSON.stringify({
+        cachedAt: 5_000,
+        top: [
+          { slug: "json", count: 4 },
+          { slug: "INVALID!", count: 99 },
+          { slug: "bmi", count: 0 },
+        ],
+      }),
+    );
 
-    expect(await fetchPopularity({ db: null, logger })).toBeNull();
-    expect(logger.error).not.toHaveBeenCalled();
+    const store = createPopularityStore({
+      storage,
+      eventTarget,
+      now: () => now,
+      maxAgeMs: 10_000,
+    });
+    const listener = vi.fn();
+    const unsubscribe = store.subscribe(listener);
 
-    const failingDb = {
-      prepare() {
-        return {
-          bind() {
-            return this;
-          },
-          async run() {
-            return { success: false };
-          },
-          async all() {
-            throw new Error("no such table: usage_events");
-          },
-        };
-      },
-    };
+    expect(store.getServerSnapshot()).toBeNull();
+    expect(store.getSnapshot()).toEqual({ json: 4 });
 
-    expect(await fetchPopularity({ db: failingDb, logger })).toBeNull();
-    expect(logger.error).toHaveBeenCalledTimes(1);
+    // Network failure preserves cached popularity instead of clearing it.
+    const failed = await refreshPopularity(store, {
+      fetchImpl: async () => new Response(JSON.stringify({ error: "stats_unavailable" }), { status: 503 }),
+    });
+    expect(failed).toBe(false);
+    expect(store.getSnapshot()).toEqual({ json: 4 });
+
+    // Cross-tab storage update refreshes subscribers.
+    data.set(
+      POPULARITY_CACHE_KEY,
+      JSON.stringify({ cachedAt: now, top: [{ slug: "base64", count: 7 }] }),
+    );
+    eventTarget.dispatch(POPULARITY_CACHE_KEY);
+    expect(store.getSnapshot()).toEqual({ base64: 7 });
+    expect(listener).toHaveBeenCalledTimes(1);
+
+    // Expired cache resolves to null on a fresh store instance.
+    now = 30_000;
+    const expiredStore = createPopularityStore({ storage, eventTarget: null, now: () => now, maxAgeMs: 10_000 });
+    expect(expiredStore.getSnapshot()).toBeNull();
+
+    // Valid empty server payload clears cached popularity.
+    const cleared = await refreshPopularity(store, {
+      fetchImpl: async () => new Response(JSON.stringify({ top: [] }), { status: 200 }),
+    });
+    expect(cleared).toBe(true);
+    expect(store.getSnapshot()).toBeNull();
+    expect(buildPopularityIndex([{ slug: "json", count: 2 }])).toEqual({ json: 2 });
+
+    unsubscribe();
+  });
+
+  it("handles malformed /api/stats/top responses and missing fetch gracefully", async () => {
+    expect(
+      await fetchTopPopularity({
+        statsUrl: "",
+        fetchImpl: async () => new Response("{}", { status: 200 }),
+      }),
+    ).toBeNull();
+
+    expect(
+      await fetchTopPopularity({
+        fetchImpl: async () => new Response("not-json", { status: 200 }),
+      }),
+    ).toBeNull();
+
+    expect(
+      await fetchTopPopularity({
+        fetchImpl: async () => new Response(JSON.stringify({ unexpected: true }), { status: 200 }),
+      }),
+    ).toBeNull();
+
+    expect(
+      await fetchTopPopularity({
+        fetchImpl: async () => {
+          throw new Error("network down");
+        },
+      }),
+    ).toBeNull();
   });
 
   it("guards invalid slugs or disabled reporting and swallows errors without throwing", async () => {
