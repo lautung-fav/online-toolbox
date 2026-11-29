@@ -2,12 +2,11 @@
 
 import { useState } from "react";
 import { FilePicker, ToolError, ToolLabel, DownloadButton } from "./shared";
-import { encodeWav, getMediaOutputSupport, mergePcmAudio, parseWav, splitPcmAudio, tempoPcmAudio } from "@/lib/extra-audio-utils";
-import type { AudioPcmData } from "@/lib/extra-audio-utils";
+import { encodeWav, getMediaOutputSupport, mergePcmAudio, parseWav, splitPcmAudio, tempoPcmAudio, type PcmAudioData } from "@/lib/audio-pcm";
 
 function ToolIntro({ children }: { children: React.ReactNode }) { return <p className="tool-intro">{children}</p>; }
-function wavBlob(audio: AudioPcmData): Blob { const bytes = encodeWav(audio); return new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: "audio/wav" }); }
-async function readWav(file: File): Promise<AudioPcmData> { return parseWav(await file.arrayBuffer()); }
+function wavBlob(audio: PcmAudioData): Blob { const bytes = encodeWav(audio); return new Blob([bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer], { type: "audio/wav" }); }
+async function readWav(file: File): Promise<PcmAudioData> { return parseWav(await file.arrayBuffer()); }
 
 export function ExtraAudioTools({ toolId }: { toolId: string }) {
   if (toolId === "audio-convert") return <AudioConvert />;

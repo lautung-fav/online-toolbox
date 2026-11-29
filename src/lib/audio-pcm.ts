@@ -1,11 +1,11 @@
-export interface AudioPcmData {
-  sampleRate: number;
-  channels: Float32Array[];
+export interface PcmAudioData {
+  readonly sampleRate: number;
+  readonly channels: readonly Float32Array[];
 }
 
 export interface MediaOutputSupport {
-  supported: boolean;
-  label: string;
+  readonly supported: boolean;
+  readonly label: string;
 }
 
 function finitePositive(value: number, name: string): number {
@@ -13,14 +13,18 @@ function finitePositive(value: number, name: string): number {
   return value;
 }
 
-function validatePcm(audio: AudioPcmData): number {
+function validatePcm(
+  audio: PcmAudioData,
+  options: { requireNonEmpty?: boolean } = {},
+): { frameCount: number; channelCount: number } {
   finitePositive(audio.sampleRate, "采样率");
   if (!audio.channels.length) throw new Error("PCM 数据至少需要一个声道。");
   const frameCount = audio.channels[0].length;
+  if (options.requireNonEmpty && !frameCount) throw new Error("音频没有采样数据。");
   if (!audio.channels.every((channel) => channel.length === frameCount)) {
     throw new Error("所有声道必须拥有相同的采样数。");
   }
-  return frameCount;
+  return { frameCount, channelCount: audio.channels.length };
 }
 
 function readAscii(view: DataView, offset: number, length: number): string {
@@ -29,8 +33,17 @@ function readAscii(view: DataView, offset: number, length: number): string {
   return value;
 }
 
+function writeAscii(view: DataView, offset: number, value: string): void {
+  for (let index = 0; index < value.length; index += 1) view.setUint8(offset + index, value.charCodeAt(index));
+}
+
+export function audioDurationSeconds(audio: PcmAudioData): number {
+  const { frameCount } = validatePcm(audio, { requireNonEmpty: true });
+  return frameCount / audio.sampleRate;
+}
+
 /** Parse a little-endian RIFF/WAVE file containing PCM or IEEE float samples. */
-export function parseWav(input: ArrayBuffer | Uint8Array): AudioPcmData {
+export function parseWav(input: ArrayBuffer | Uint8Array): PcmAudioData {
   const bytes = input instanceof Uint8Array ? input : new Uint8Array(input);
   if (bytes.byteLength < 12) throw new Error("WAV 文件头不完整。");
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -92,44 +105,82 @@ export function parseWav(input: ArrayBuffer | Uint8Array): AudioPcmData {
 }
 
 /** Encode normalized PCM samples as a browser-friendly 16-bit little-endian WAV. */
-export function encodeWav(audio: AudioPcmData): Uint8Array {
-  const frameCount = validatePcm(audio);
-  const channelCount = audio.channels.length;
+export function encodeWav(audio: PcmAudioData): Uint8Array {
+  const { frameCount, channelCount } = validatePcm(audio);
+  if (channelCount > 32) throw new Error("声道数量超出 WAV 导出范围。");
+  const sampleRate = Math.round(audio.sampleRate);
   const dataLength = frameCount * channelCount * 2;
-  const buffer = new ArrayBuffer(44 + dataLength);
-  const view = new DataView(buffer);
-  const writeAscii = (offset: number, value: string) => value.split("").forEach((character, index) => view.setUint8(offset + index, character.charCodeAt(0)));
-  writeAscii(0, "RIFF");
+  const output = new Uint8Array(44 + dataLength);
+  const view = new DataView(output.buffer);
+  writeAscii(view, 0, "RIFF");
   view.setUint32(4, 36 + dataLength, true);
-  writeAscii(8, "WAVE");
-  writeAscii(12, "fmt ");
+  writeAscii(view, 8, "WAVE");
+  writeAscii(view, 12, "fmt ");
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true);
   view.setUint16(22, channelCount, true);
-  view.setUint32(24, Math.round(audio.sampleRate), true);
-  view.setUint32(28, Math.round(audio.sampleRate) * channelCount * 2, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * channelCount * 2, true);
   view.setUint16(32, channelCount * 2, true);
   view.setUint16(34, 16, true);
-  writeAscii(36, "data");
+  writeAscii(view, 36, "data");
   view.setUint32(40, dataLength, true);
+  let offset = 44;
   for (let frame = 0; frame < frameCount; frame += 1) {
-    for (let channel = 0; channel < channelCount; channel += 1) {
-      const value = Math.max(-1, Math.min(1, audio.channels[channel][frame]));
-      const encoded = value < 0 ? Math.round(value * 32768) : Math.round(value * 32767);
-      view.setInt16(44 + (frame * channelCount + channel) * 2, encoded, true);
+    for (const channel of audio.channels) {
+      const raw = channel[frame];
+      const clamped = Math.max(-1, Math.min(1, Number.isFinite(raw) ? raw : 0));
+      const encoded = clamped < 0 ? Math.round(clamped * 32768) : Math.round(clamped * 32767);
+      view.setInt16(offset, encoded, true);
+      offset += 2;
     }
   }
-  return new Uint8Array(buffer);
+  return output;
 }
 
-export function splitPcmAudio(audio: AudioPcmData, startSeconds: number, endSeconds: number): AudioPcmData {
-  const frameCount = validatePcm(audio);
+export function processPcmAudio(
+  audio: PcmAudioData,
+  options: { startSeconds?: number; endSeconds?: number; gainDb?: number; fadeInSeconds?: number; fadeOutSeconds?: number } = {},
+): PcmAudioData {
+  const { frameCount } = validatePcm(audio, { requireNonEmpty: true });
+  const startSeconds = Math.max(0, options.startSeconds ?? 0);
+  const endSeconds = options.endSeconds === undefined ? frameCount / audio.sampleRate : options.endSeconds;
+  if (!Number.isFinite(startSeconds) || !Number.isFinite(endSeconds) || endSeconds <= startSeconds) {
+    throw new Error("音频裁切区间无效。");
+  }
+  const startIndex = Math.min(frameCount - 1, Math.floor(startSeconds * audio.sampleRate));
+  const endIndex = Math.min(frameCount, Math.ceil(endSeconds * audio.sampleRate));
+  if (endIndex <= startIndex) throw new Error("音频裁切区间没有采样数据。");
+  const sliced = audio.channels.map((channel) => channel.slice(startIndex, endIndex));
+  const gainDb = options.gainDb ?? 0;
+  if (!Number.isFinite(gainDb)) throw new Error("音量必须是有效数字。");
+  const gain = 10 ** (gainDb / 20);
+  const length = sliced[0].length;
+  const fadeInSamples = Math.min(length, Math.max(0, Math.round((options.fadeInSeconds ?? 0) * audio.sampleRate)));
+  const fadeOutSamples = Math.min(length, Math.max(0, Math.round((options.fadeOutSeconds ?? 0) * audio.sampleRate)));
+  const channels = sliced.map((channel) => {
+    const output = new Float32Array(length);
+    for (let index = 0; index < length; index += 1) {
+      let multiplier = gain;
+      if (fadeInSamples > 1 && index < fadeInSamples) multiplier *= index / (fadeInSamples - 1);
+      if (fadeOutSamples > 1 && index >= length - fadeOutSamples) multiplier *= (length - 1 - index) / (fadeOutSamples - 1);
+      const sample = channel[index] * multiplier;
+      const bounded = Math.max(-1, Math.min(1, Number.isFinite(sample) ? sample : 0));
+      output[index] = Object.is(bounded, -0) ? 0 : bounded;
+    }
+    return output;
+  });
+  return { sampleRate: audio.sampleRate, channels };
+}
+
+export function splitPcmAudio(audio: PcmAudioData, startSeconds: number, endSeconds: number): PcmAudioData {
+  const { frameCount } = validatePcm(audio);
   const start = Math.max(0, Math.min(frameCount, Math.floor((Number.isFinite(startSeconds) ? startSeconds : 0) * audio.sampleRate)));
   const end = Math.max(start, Math.min(frameCount, Math.ceil((Number.isFinite(endSeconds) ? endSeconds : frameCount / audio.sampleRate) * audio.sampleRate)));
   return { sampleRate: audio.sampleRate, channels: audio.channels.map((channel) => channel.slice(start, end)) };
 }
 
-export function mergePcmAudio(clips: readonly AudioPcmData[]): AudioPcmData {
+export function mergePcmAudio(clips: readonly PcmAudioData[]): PcmAudioData {
   if (!clips.length) throw new Error("至少选择一个音频片段。");
   const sampleRate = clips[0].sampleRate;
   clips.forEach((clip) => {
@@ -137,7 +188,8 @@ export function mergePcmAudio(clips: readonly AudioPcmData[]): AudioPcmData {
     if (clip.sampleRate !== sampleRate) throw new Error("合并音频必须使用相同采样率。");
   });
   const channelCount = Math.max(...clips.map((clip) => clip.channels.length));
-  const output = Array.from({ length: channelCount }, () => new Float32Array(clips.reduce((total, clip) => total + clip.channels[0].length, 0)));
+  const totalFrames = clips.reduce((total, clip) => total + clip.channels[0].length, 0);
+  const output = Array.from({ length: channelCount }, () => new Float32Array(totalFrames));
   let cursor = 0;
   clips.forEach((clip) => {
     const length = clip.channels[0].length;
@@ -148,9 +200,12 @@ export function mergePcmAudio(clips: readonly AudioPcmData[]): AudioPcmData {
 }
 
 /** Resample playback speed; this intentionally changes pitch and is labelled as such in the UI. */
-export function tempoPcmAudio(audio: AudioPcmData, factor: number): AudioPcmData {
-  const frameCount = validatePcm(audio);
+export function tempoPcmAudio(audio: PcmAudioData, factor: number): PcmAudioData {
+  const { frameCount } = validatePcm(audio);
   finitePositive(factor, "速度");
+  if (frameCount === 0) {
+    return { sampleRate: audio.sampleRate, channels: audio.channels.map(() => new Float32Array(0)) };
+  }
   const outputLength = Math.max(1, Math.round(frameCount / factor));
   const channels = audio.channels.map((channel) => {
     const output = new Float32Array(outputLength);
@@ -177,5 +232,8 @@ const MEDIA_LABELS: Readonly<Record<string, string>> = {
 
 export function getMediaOutputSupport(mimeType: string, supportedMimeTypes: readonly string[]): MediaOutputSupport {
   const normalized = mimeType.toLocaleLowerCase().split(";")[0].trim();
-  return { supported: supportedMimeTypes.some((type) => type.toLocaleLowerCase().split(";")[0].trim() === normalized), label: MEDIA_LABELS[normalized] ?? normalized };
+  return {
+    supported: supportedMimeTypes.some((type) => type.toLocaleLowerCase().split(";")[0].trim() === normalized),
+    label: MEDIA_LABELS[normalized] ?? normalized,
+  };
 }

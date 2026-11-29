@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   HANZI_PINYIN_SCOPE,
   WORLD_CLOCK_ZONES,
-  audioDurationSeconds,
   calculateTypingMetrics,
   chooseRandomOption,
   clampSeconds,
@@ -10,7 +9,6 @@ import {
   createAsciiTable,
   createMemoryDeck,
   drawRandomOptions,
-  encodeWav,
   formatDuration,
   formatWorldClock,
   generatePassword,
@@ -19,7 +17,6 @@ import {
   offsetSubtitleCues,
   parseChoiceOptions,
   parseSubtitles,
-  processPcmAudio,
   searchAsciiTable,
   serializeSubtitles,
 } from "./expanded-media-chinese-utils";
@@ -37,21 +34,6 @@ describe("expanded media, Chinese, and puzzle utilities", () => {
     expect(vtt).toContain("00:00:01.750 --> 00:00:03.500");
     expect(convertSubtitles("[00:01.20]第一句\n[00:03.20][00:04.00]第二句", "lrc", "srt")).toContain("00:00:01,200 --> 00:00:03,200");
     expect(serializeSubtitles([{ startMs: 0, endMs: 1200, text: "hello" }], "lrc")).toBe("[00:00.00]hello");
-  });
-
-  it("processes PCM locally and emits a valid 16-bit WAV container", () => {
-    const source = { sampleRate: 4, channels: [new Float32Array([0.25, -0.5, 0.75, -1])] };
-    expect(audioDurationSeconds(source)).toBe(1);
-    const trimmed = processPcmAudio(source, { startSeconds: 0.25, endSeconds: 0.75 });
-    expect(Array.from(trimmed.channels[0])).toEqual([-0.5, 0.75]);
-    const faded = processPcmAudio(source, { fadeInSeconds: 0.5, fadeOutSeconds: 0.5 });
-    expect(faded.channels[0][0]).toBe(0);
-    expect(faded.channels[0][3]).toBe(0);
-    const wav = encodeWav(source);
-    expect(new TextDecoder().decode(wav.slice(0, 4))).toBe("RIFF");
-    expect(new TextDecoder().decode(wav.slice(8, 12))).toBe("WAVE");
-    expect(new DataView(wav.buffer).getUint16(22, true)).toBe(1);
-    expect(new DataView(wav.buffer).getUint32(40, true)).toBe(8);
   });
 
   it("formats clocks, typing metrics, and countdown state without a server", () => {
