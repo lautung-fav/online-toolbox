@@ -19,5 +19,5 @@ type SearchPageProps = { searchParams: Promise<{ q?: string | string[] }> };
 export default async function SearchPage({ searchParams }: SearchPageProps) {
   const params = await searchParams;
   const query = Array.isArray(params.q) ? params.q[0] ?? "" : params.q ?? "";
-  return <DirectoryClient description={`按名称、简介、分类和关键词搜索 ${toolRegistry.all().length} 个本地工具。`} heading="搜索工具" initialQuery={query} tools={toolRegistry.all()} />;
+  return <DirectoryClient description={`按名称、简介、分类和关键词搜索 ${toolRegistry.all().length} 个本地工具。`} heading="搜索工具" initialQuery={query} key={query} tools={toolRegistry.all()} />;
 }
