@@ -5,7 +5,6 @@ import {
   decodeBase64,
   differenceInDays,
   encodeBase64,
-  toggleId,
 } from "./tool-utils";
 
 describe("local tool utilities", () => {
@@ -32,11 +31,5 @@ describe("local tool utilities", () => {
     expect(addDays("2026-08-01", 8)).toBe("2026-08-09");
     expect(addDays("2026-08-01", -1)).toBe("2026-07-31");
     expect(Number.isNaN(differenceInDays("2026-02-30", "2026-03-01"))).toBe(true);
-  });
-  it("toggles a tool ID without mutating the source collection", () => {
-    const ids = ["json"];
-    expect(toggleId(ids, "image-compress")).toEqual(["json", "image-compress"]);
-    expect(toggleId(ids, "json")).toEqual([]);
-    expect(ids).toEqual(["json"]);
   });
 });

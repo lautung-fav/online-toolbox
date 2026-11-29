@@ -21,10 +21,6 @@ export function decodeBase64(input: string): string {
   return new TextDecoder().decode(bytes);
 }
 
-export function toggleId(ids: readonly string[], id: string): string[] {
-  return ids.includes(id) ? ids.filter((item) => item !== id) : [...ids, id];
-}
-
 export function calculateBmi(weightKg: number, heightCm: number): number {
   const heightM = heightCm / 100;
   return weightKg / (heightM * heightM);

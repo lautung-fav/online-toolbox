@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import {
   ArrowRight,
   CaretDown,
@@ -14,17 +14,13 @@ import {
   Star,
 } from "@phosphor-icons/react";
 import type { ToolDefinition } from "@/data/types";
-import { favoritesStorageKey, notifyFavoritesChanged, readStoredIdList, recentStorageKey, writeStoredIdList } from "@/lib/favorites";
 import type { HomeView } from "@/lib/home-view";
 import { sortToolsByPopularity } from "@/lib/popular-tools";
 import type { PopularityIndex } from "@/lib/popular-tools";
 import { toolRegistry } from "@/lib/tool-registry";
-import { toggleId } from "@/lib/tool-utils";
+import { resolveOrderedTools, visitorStore } from "@/lib/visitor-state";
 import { HomeViewParam } from "./home-view-param";
 import { ToolIcon } from "./icon";
-
-const defaultFavoriteIds: string[] = [];
-const defaultRecentIds = ["image-compress", "json", "pdf-merge", "timestamp"];
 
 function IconBox({ icon, color, size = 22 }: Pick<ToolDefinition, "icon" | "color"> & { size?: number }) {
   return <span className="icon-box" style={{ "--icon-color": color } as React.CSSProperties}><ToolIcon color={color} icon={icon} size={size} /></span>;
@@ -69,24 +65,15 @@ function ToolCard({
 // 使用视图由 /?view= 参数驱动（HomeViewParam 客户端读取）。
 export function HomeClient({ popularity = null }: { popularity?: PopularityIndex | null }) {
   const [viewMode, setViewMode] = useState<HomeView>("all");
-  const [favoriteIds, setFavoriteIds] = useState(defaultFavoriteIds);
-  const [recentIds, setRecentIds] = useState(defaultRecentIds);
+  const { favoriteIds, recentIds } = useSyncExternalStore(
+    visitorStore.subscribe,
+    visitorStore.getSnapshot,
+    visitorStore.getServerSnapshot,
+  );
   const [manageFavorites, setManageFavorites] = useState(false);
   const [showAll, setShowAll] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
   const [toast, setToast] = useState("");
   const [recommendationOffset, setRecommendationOffset] = useState(0);
-
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const storedFavorites = readStoredIdList(favoritesStorageKey);
-      const storedRecent = readStoredIdList(recentStorageKey);
-      if (storedFavorites !== null) setFavoriteIds(storedFavorites);
-      if (storedRecent !== null) setRecentIds(storedRecent);
-      setHydrated(true);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
 
   useEffect(() => {
     if (!toast) return undefined;
@@ -94,22 +81,14 @@ export function HomeClient({ popularity = null }: { popularity?: PopularityIndex
     return () => window.clearTimeout(timer);
   }, [toast]);
 
-  useEffect(() => {
-    if (!hydrated) return;
-    writeStoredIdList(favoritesStorageKey, favoriteIds);
-    writeStoredIdList(recentStorageKey, recentIds);
-    // 收藏写入后广播变更事件，侧边栏计数即时刷新（事件本身无负载，读侧重读 localStorage）。
-    notifyFavoritesChanged();
-  }, [favoriteIds, hydrated, recentIds]);
-
   const toolItems = toolRegistry.all();
   const toolById = useMemo(() => new Map(toolItems.map((tool) => [tool.id, tool])), [toolItems]);
-  const favoriteTools = favoriteIds.map((id) => toolById.get(id)).filter((tool): tool is ToolDefinition => Boolean(tool));
+  const favoriteTools = useMemo(() => resolveOrderedTools(favoriteIds, toolById), [favoriteIds, toolById]);
   const filteredTools = useMemo(() => {
-    const matches = viewMode === "all" ? toolItems : toolItems.filter((tool) => (viewMode === "favorites" ? favoriteIds : recentIds).includes(tool.id));
-    // Browsing views follow aggregate popularity; favorites/recency keep their own order.
-    return viewMode === "all" ? sortToolsByPopularity(matches, popularity) : matches;
-  }, [favoriteIds, popularity, recentIds, toolItems, viewMode]);
+    if (viewMode === "favorites") return favoriteTools;
+    if (viewMode === "recent") return resolveOrderedTools(recentIds, toolById);
+    return sortToolsByPopularity(toolItems, popularity);
+  }, [favoriteTools, popularity, recentIds, toolById, toolItems, viewMode]);
   const recommendationTools = ["image-convert", "base64", "calculator", "regex", "bmi"].map((id) => toolById.get(id)).filter((tool): tool is ToolDefinition => Boolean(tool));
   const rotatedRecommendations = recommendationTools.map((_, index) => recommendationTools[(index + recommendationOffset) % recommendationTools.length]);
   const visibleTools = showAll || viewMode !== "all" ? filteredTools : filteredTools.slice(0, 8);
@@ -119,13 +98,12 @@ export function HomeClient({ popularity = null }: { popularity?: PopularityIndex
 
   const showToast = (message: string) => setToast(message);
   const openTool = (tool: ToolDefinition) => {
-    setRecentIds((current) => [tool.id, ...current.filter((id) => id !== tool.id)].slice(0, 8));
+    visitorStore.recordRecent(tool.id);
   };
   const toggleFavorite = (id: string) => {
     const tool = toolById.get(id);
-    const wasFavorite = favoriteIds.includes(id);
-    setFavoriteIds((current) => toggleId(current, id));
-    showToast(wasFavorite ? `已取消收藏「${tool?.title ?? "工具"}」` : `已收藏「${tool?.title ?? "工具"}」`);
+    const nowFavorite = visitorStore.toggleFavorite(id);
+    showToast(nowFavorite ? `已收藏「${tool?.title ?? "工具"}」` : `已取消收藏「${tool?.title ?? "工具"}」`);
   };
 
   return (

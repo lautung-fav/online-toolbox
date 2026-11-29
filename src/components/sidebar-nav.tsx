@@ -2,35 +2,33 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useSyncExternalStore } from "react";
 import { CaretLeft, Clock, Star } from "@phosphor-icons/react";
-import { favoritesChangedEvent, favoritesStorageKey, readStoredIdList } from "@/lib/favorites";
 import { parseHomeViewParam, type HomeView } from "@/lib/home-view";
 import type { ShellData } from "@/lib/shell-data";
+import { countValidIds, visitorStore } from "@/lib/visitor-state";
 import { ToolIcon } from "./icon";
 
-// 收藏计数是设备本地状态（CONTEXT.md：收藏）：随导航按当前路径刷新一次，
-// 并监听收藏变更事件（首页/工具页星标写入后派发）即时重读。
-function FavoriteCount() {
-  const pathname = usePathname();
-  const [count, setCount] = useState(0);
-
-  useEffect(() => {
-    const refresh = () => {
-      setCount((readStoredIdList(favoritesStorageKey) ?? []).length);
-    };
-    const timer = window.setTimeout(refresh, 0);
-    window.addEventListener(favoritesChangedEvent, refresh);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener(favoritesChangedEvent, refresh);
-    };
-  }, [pathname]);
-
-  return <span className="sidebar-count">{count}</span>;
+// 收藏计数是设备本地状态（CONTEXT.md：收藏）：直接订阅访客状态模块，
+// 并按 shell.toolCategoryBySlug 过滤失效 ID，避免计数与收藏列表漂移。
+function FavoriteCount({ toolCategoryBySlug }: { toolCategoryBySlug: Readonly<Record<string, string>> }) {
+  const { favoriteIds } = useSyncExternalStore(
+    visitorStore.subscribe,
+    visitorStore.getSnapshot,
+    visitorStore.getServerSnapshot,
+  );
+  return <span className="sidebar-count">{countValidIds(favoriteIds, toolCategoryBySlug)}</span>;
 }
 
-function SidebarPersonalLinksList({ activeView, onClose }: { activeView: HomeView; onClose: () => void }) {
+function SidebarPersonalLinksList({
+  activeView,
+  onClose,
+  toolCategoryBySlug,
+}: {
+  activeView: HomeView;
+  onClose: () => void;
+  toolCategoryBySlug: Readonly<Record<string, string>>;
+}) {
   const favActive = activeView === "favorites";
   const recentActive = activeView === "recent";
 
@@ -44,7 +42,7 @@ function SidebarPersonalLinksList({ activeView, onClose }: { activeView: HomeVie
       >
         <Star aria-hidden="true" size={19} weight={favActive ? "fill" : "regular"} />
         <span>我的收藏</span>
-        <FavoriteCount />
+        <FavoriteCount toolCategoryBySlug={toolCategoryBySlug} />
       </Link>
       <Link
         aria-current={recentActive ? "page" : undefined}
@@ -59,10 +57,18 @@ function SidebarPersonalLinksList({ activeView, onClose }: { activeView: HomeVie
   );
 }
 
-function SidebarPersonalLinks({ pathname, onClose }: { pathname: string; onClose: () => void }) {
+function SidebarPersonalLinks({
+  pathname,
+  onClose,
+  toolCategoryBySlug,
+}: {
+  pathname: string;
+  onClose: () => void;
+  toolCategoryBySlug: Readonly<Record<string, string>>;
+}) {
   const searchParams = useSearchParams();
   const activeView: HomeView = pathname === "/" ? parseHomeViewParam(searchParams.get("view")) : "all";
-  return <SidebarPersonalLinksList activeView={activeView} onClose={onClose} />;
+  return <SidebarPersonalLinksList activeView={activeView} onClose={onClose} toolCategoryBySlug={toolCategoryBySlug} />;
 }
 
 function activeCategoryFor(pathname: string, toolCategoryBySlug: Readonly<Record<string, string>>): string | undefined {
@@ -102,8 +108,8 @@ export function SidebarNav({ shell, open, onClose }: SidebarNavProps) {
           );
         })}
         <div className="sidebar-separator" />
-        <Suspense fallback={<SidebarPersonalLinksList activeView="all" onClose={onClose} />}>
-          <SidebarPersonalLinks onClose={onClose} pathname={pathname} />
+        <Suspense fallback={<SidebarPersonalLinksList activeView="all" onClose={onClose} toolCategoryBySlug={shell.toolCategoryBySlug} />}>
+          <SidebarPersonalLinks onClose={onClose} pathname={pathname} toolCategoryBySlug={shell.toolCategoryBySlug} />
         </Suspense>
       </nav>
       <button aria-label="收起导航菜单" className="sidebar-collapse" onClick={onClose} type="button"><CaretLeft aria-hidden="true" size={16} /><span>收起菜单</span></button>
