@@ -1,11 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { FilePicker, ToolError, ToolLabel, DownloadButton, downloadBlob, loadImage, canvasToBlob, CopyButton } from "./shared";
-import { createAsciiArt, createPdfPageOrder, comparePdfText, faviconHtmlLinks, faviconSizes, formatBytes, mosaicBlockSize, parseJpegExif, pdfCompressionNotice, summarizePdfText } from "@/lib/extra-pdf-image-utils";
+import { FilePicker, formatBytes, ToolError, ToolIntro, ToolLabel, DownloadButton, downloadBlob, loadImage, canvasToBlob, CopyButton } from "./shared";
+import { createAsciiArt, createPdfPageOrder, comparePdfText, faviconHtmlLinks, faviconSizes, mosaicBlockSize, parseJpegExif, pdfCompressionNotice, summarizePdfText } from "@/lib/extra-pdf-image-utils";
 import type { PdfTextSummary } from "@/lib/extra-pdf-image-utils";
-
-function ToolIntro({ children }: { children: React.ReactNode }) { return <p className="tool-intro">{children}</p>; }
 
 export function ExtraPdfImageTools({ toolId }: { toolId: string }) {
   if (toolId === "pdf-to-text") return <PdfText />;

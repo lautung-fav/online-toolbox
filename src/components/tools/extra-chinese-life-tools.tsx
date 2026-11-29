@@ -15,21 +15,14 @@ import {
   searchPoetry,
   splitGroups,
 } from "@/lib/extra-chinese-life-utils";
-import { CopyButton, ToolError, ToolLabel, ToolSuccess, downloadBlob } from "./shared";
+import { escapeXml } from "@/lib/format";
+import { CopyButton, ToolError, ToolIntro, ToolLabel, ToolSuccess, downloadBlob } from "./shared";
 
 const TITLES: Readonly<Record<string, string>> = {
   "zh-convert": "简繁转换", "hanzi-stroke": "汉字笔顺", copybook: "字帖生成", poetry: "古诗词", wubi: "五笔查询",
   notes: "便签本", teleprompter: "提词器", metronome: "节拍器", "radix-calc": "进制计算器", calendar: "万年历",
   "group-split": "活动分组", "id-card": "身份证解析", "pet-age": "宠物年龄", "garbage-sort": "垃圾分类查询", "handheld-banner": "手持弹幕",
 };
-
-function escapeXml(value: string): string {
-  return value.replace(/[&<>"']/gu, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&apos;" })[character] ?? character);
-}
-
-function ToolIntro({ children }: { children: React.ReactNode }) {
-  return <p className="tool-intro">{children}</p>;
-}
 
 export function ExtraChineseLifeTools({ toolId }: { toolId: string }) {
   switch (toolId) {
@@ -94,9 +87,18 @@ function Notes() {
     try { return JSON.parse(window.localStorage.getItem("toolbox:notes:v1") ?? "[]") as Note[]; } catch { return []; }
   });
   const [text, setText] = useState("");
-  useEffect(() => { window.localStorage.setItem("toolbox:notes:v1", JSON.stringify(notes)); }, [notes]);
-  const add = () => { const value = text.trim(); if (!value) return; setNotes((current) => [{ id: Date.now(), text: value, createdAt: new Date().toLocaleString("zh-CN") }, ...current].slice(0, 50)); setText(""); };
-  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolIntro>便签只保存在当前浏览器的 localStorage 中；没有账号，也不会发送到服务器。</ToolIntro><ToolLabel htmlFor="note-input">新便签</ToolLabel><textarea className="tool-textarea" id="note-input" onChange={(event) => setText(event.target.value)} placeholder="记录一件小事…" value={text} /><div className="tool-actions"><button className="primary-button" onClick={add} type="button"><Plus size={16} /> 添加便签</button></div></div><div className="tool-panel"><ToolLabel>已保存便签</ToolLabel>{notes.length ? <div className="match-list">{notes.map((note) => <div className="match-item" key={note.id}><div style={{ whiteSpace: "pre-wrap" }}>{note.text}</div><small>{note.createdAt}</small><button aria-label={`删除便签 ${note.id}`} className="icon-button" onClick={() => setNotes((current) => current.filter((item) => item.id !== note.id))} type="button"><Trash size={15} /></button></div>)}</div> : <p>还没有便签。</p>}</div></div>;
+  const [storageError, setStorageError] = useState("");
+  const persistNotes = (next: Note[]) => {
+    setNotes(next);
+    try {
+      window.localStorage.setItem("toolbox:notes:v1", JSON.stringify(next));
+      setStorageError("");
+    } catch {
+      setStorageError("当前浏览器限制了本地存储，新增或修改的便签仅在本次页面打开期间保留。");
+    }
+  };
+  const add = () => { const value = text.trim(); if (!value) return; persistNotes([{ id: Date.now(), text: value, createdAt: new Date().toLocaleString("zh-CN") }, ...notes].slice(0, 50)); setText(""); };
+  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolIntro>便签只保存在当前浏览器的 localStorage 中；没有账号，也不会发送到服务器。</ToolIntro><ToolLabel htmlFor="note-input">新便签</ToolLabel><textarea className="tool-textarea" id="note-input" onChange={(event) => setText(event.target.value)} placeholder="记录一件小事…" value={text} /><div className="tool-actions"><button className="primary-button" onClick={add} type="button"><Plus size={16} /> 添加便签</button></div>{storageError && <ToolError>{storageError}</ToolError>}</div><div className="tool-panel"><ToolLabel>已保存便签</ToolLabel>{notes.length ? <div className="match-list">{notes.map((note) => <div className="match-item" key={note.id}><div style={{ whiteSpace: "pre-wrap" }}>{note.text}</div><small>{note.createdAt}</small><button aria-label={`删除便签 ${note.id}`} className="icon-button" onClick={() => persistNotes(notes.filter((item) => item.id !== note.id))} type="button"><Trash size={15} /></button></div>)}</div> : <p>还没有便签。</p>}</div></div>;
 }
 
 function Teleprompter() {

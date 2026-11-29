@@ -46,6 +46,26 @@ function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }
 
+export function parsePageRanges(value: string, pageCount: number): number[] {
+  if (!Number.isInteger(pageCount) || pageCount < 1) throw new Error("PDF 至少需要一页。 ");
+  const segments = value.split(",").map((segment) => segment.trim()).filter(Boolean);
+  if (segments.length === 0) throw new Error(`页码范围必须在 1 到 ${pageCount} 之间。`);
+  const pages = new Set<number>();
+  for (const segment of segments) {
+    const parts = segment.split("-").map((part) => part.trim());
+    if (parts.length > 2 || parts.some((part) => !/^\d+$/u.test(part))) {
+      throw new Error(`页码范围必须在 1 到 ${pageCount} 之间。`);
+    }
+    const firstValue = Number(parts[0]);
+    const lastValue = parts.length === 2 ? Number(parts[1]) : firstValue;
+    if (firstValue < 1 || lastValue < firstValue || lastValue > pageCount) {
+      throw new Error(`页码范围必须在 1 到 ${pageCount} 之间。`);
+    }
+    for (let page = firstValue; page <= lastValue; page += 1) pages.add(page);
+  }
+  return Array.from(pages).sort((a, b) => a - b);
+}
+
 export function normalizeRotation(degrees: number): number {
   if (!Number.isFinite(degrees) || degrees % 90 !== 0) {
     throw new Error("PDF 旋转角度必须是 90 度的整数倍。 ");
@@ -96,22 +116,24 @@ export function comparePdfText(left: PdfTextSummary, right: PdfTextSummary): Pdf
   };
 }
 
-export function formatBytes(bytes: number): string {
-  if (!Number.isFinite(bytes) || bytes < 0) throw new Error("文件大小无效。 ");
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-}
-
 function readAscii(bytes: Uint8Array, start: number, length: number): string {
   return new TextDecoder("latin1").decode(bytes.slice(start, start + length)).replace(/\0+$/u, "").trim();
 }
 
-function readTiffValue(bytes: Uint8Array, view: DataView, littleEndian: boolean, type: number, count: number, valueOffset: number, entryOffset: number): number[] {
+function readTiffValue(
+  bytes: Uint8Array,
+  view: DataView,
+  littleEndian: boolean,
+  type: number,
+  count: number,
+  valueOffset: number,
+  entryOffset: number,
+  limit: number,
+): number[] {
   const size = type === 3 ? 2 : type === 4 ? 4 : 1;
   const total = size * count;
   const offset = total <= 4 ? entryOffset + 8 : valueOffset;
-  if (offset < 0 || offset + total > bytes.length) return [];
+  if (offset < 0 || offset + total > limit) return [];
   return Array.from({ length: count }, (_, index) => type === 3 ? view.getUint16(offset + index * 2, littleEndian) : type === 4 ? view.getUint32(offset + index * 4, littleEndian) : bytes[offset + index]);
 }
 
@@ -123,26 +145,31 @@ export function parseJpegExif(bytes: Uint8Array): ExifInfo {
     const marker = bytes[offset + 1];
     if (marker === 0xda || marker === 0xd9) break;
     const segmentLength = (bytes[offset + 2] << 8) | bytes[offset + 3];
-    if (segmentLength < 2 || offset + 2 + segmentLength > bytes.length) break;
+    const segmentEnd = offset + 2 + segmentLength;
+    if (segmentLength < 2 || segmentEnd > bytes.length) break;
     if (marker === 0xe1 && readAscii(bytes, offset + 4, 6) === "Exif") {
       const tiffStart = offset + 10;
-      const littleEndian = bytes[tiffStart] === 0x49 && bytes[tiffStart + 1] === 0x49;
+      if (tiffStart + 8 > segmentEnd) return {};
+      const isLittle = bytes[tiffStart] === 0x49 && bytes[tiffStart + 1] === 0x49;
+      const isBig = bytes[tiffStart] === 0x4d && bytes[tiffStart + 1] === 0x4d;
+      if (!isLittle && !isBig) return {};
+      const littleEndian = isLittle;
       const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
       const magic = view.getUint16(tiffStart + 2, littleEndian);
       if (magic !== 42) return {};
       const ifdOffset = view.getUint32(tiffStart + 4, littleEndian);
       const ifdStart = tiffStart + ifdOffset;
-      if (ifdStart + 2 > bytes.length) return {};
+      if (ifdStart < tiffStart || ifdStart + 2 > segmentEnd) return {};
       const count = view.getUint16(ifdStart, littleEndian);
       const result: ExifInfo = {};
       const tags: Record<number, keyof ExifInfo> = { 0x0112: "orientation", 0x010f: "make", 0x0110: "model", 0x0132: "dateTime" };
       for (let index = 0; index < count; index += 1) {
         const entry = ifdStart + 2 + index * 12;
-        if (entry + 12 > bytes.length) break;
+        if (entry + 12 > segmentEnd) break;
         const tag = view.getUint16(entry, littleEndian);
         const type = view.getUint16(entry + 2, littleEndian);
         const valueCount = view.getUint32(entry + 4, littleEndian);
-        const values = readTiffValue(bytes, view, littleEndian, type, valueCount, tiffStart + view.getUint32(entry + 8, littleEndian), entry);
+        const values = readTiffValue(bytes, view, littleEndian, type, valueCount, tiffStart + view.getUint32(entry + 8, littleEndian), entry, segmentEnd);
         const field = tags[tag];
         if (!field || values.length === 0) continue;
         if (field === "orientation") result.orientation = values[0];
@@ -150,7 +177,7 @@ export function parseJpegExif(bytes: Uint8Array): ExifInfo {
       }
       return result;
     }
-    offset += 2 + segmentLength;
+    offset = segmentEnd;
   }
   return {};
 }
@@ -194,6 +221,8 @@ export function faviconSizes(input: readonly number[] = [16, 32, 48]): number[] 
 export function faviconHtmlLinks(files: readonly { size: number; filename: string }[]): string {
   return files.map(({ size, filename }) => `<link rel="icon" type="image/png" sizes="${size}x${size}" href="${filename}">`).join("\n");
 }
+
+import { formatBytes } from "./format";
 
 export function pdfCompressionNotice(originalBytes: number, outputBytes: number): string {
   if (outputBytes < originalBytes) return `已重新保存：${formatBytes(originalBytes)} → ${formatBytes(outputBytes)}。这不是保证性的压缩算法。`;

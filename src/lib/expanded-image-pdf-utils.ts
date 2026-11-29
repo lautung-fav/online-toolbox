@@ -11,6 +11,8 @@ export interface HslColor {
   l: number;
 }
 
+import { escapeXml } from "./format";
+
 export interface CropRect {
   x: number;
   y: number;
@@ -296,10 +298,6 @@ export function calculateLongImageLayout(
     return placement;
   });
   return isVertical ? { width: secondarySize, height: primaryTotal, placements } : { width: primaryTotal, height: secondarySize, placements };
-}
-
-function escapeXml(value: string): string {
-  return value.replace(/[&<>'"]/gu, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "'": "&apos;", '"': "&quot;" }[character] ?? character));
 }
 
 export function createPlaceholderSvg(options: PlaceholderSvgOptions): string {

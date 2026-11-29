@@ -28,7 +28,7 @@ import {
   simpleYamlToJson,
   verifyJwtHs256,
 } from "@/lib/extra-local-utils";
-import { CopyButton, DownloadButton, FilePicker, ToolError, ToolLabel, ToolSuccess, canvasToBlob, downloadBlob, loadImage } from "./shared";
+import { CopyButton, DownloadButton, errorMessage, FilePicker, ToolError, ToolLabel, ToolSuccess, canvasToBlob, downloadBlob, loadImage, useObjectUrl } from "./shared";
 
 export function ExtraLocalTools({ toolId }: { toolId: string }) {
   switch (toolId) {
@@ -208,9 +208,8 @@ function WhiteboardTool() {
 function PhotoCollageTool({ mode }: { mode: "collage" | "qr" | "comic" }) {
   const [files, setFiles] = useState<File[]>([]);
   const [blob, setBlob] = useState<Blob | null>(null);
-  const [preview, setPreview] = useState("");
+  const preview = useObjectUrl(blob);
   const [error, setError] = useState("");
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   const generate = async () => {
     if (!files.length) { setError("请先选择图片。 "); return; }
     try {
@@ -224,9 +223,8 @@ function PhotoCollageTool({ mode }: { mode: "collage" | "qr" | "comic" }) {
       context.fillStyle = "#ffffff"; context.fillRect(0, 0, canvas.width, canvas.height);
       images.forEach((image, index) => { const scale = Math.min((cellWidth - 20) / image.naturalWidth, (cellHeight - 20) / image.naturalHeight); const width = image.naturalWidth * scale; const height = image.naturalHeight * scale; const x = index % columns * cellWidth + (cellWidth - width) / 2; const y = Math.floor(index / columns) * cellHeight + (cellHeight - height) / 2; context.drawImage(image, x, y, width, height); });
       const nextBlob = await canvasToBlob(canvas, "image/png");
-      if (preview) URL.revokeObjectURL(preview);
-      setBlob(nextBlob); setPreview(URL.createObjectURL(nextBlob)); setError("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "图片合成失败。 "); }
+      setBlob(nextBlob); setError("");
+    } catch (cause) { setError(errorMessage(cause, "图片合成失败。 ")); }
   };
   const label = mode === "qr" ? "二维码合并图" : mode === "comic" ? "漫画长图" : "拼图";
   const filename = mode === "qr" ? "pay-qr-merge.png" : mode === "comic" ? "comic-pack.png" : "photo-collage.png";
@@ -237,9 +235,8 @@ function IdPhotoTool() {
   const [file, setFile] = useState<File | null>(null);
   const [background, setBackground] = useState("#4388d8");
   const [blob, setBlob] = useState<Blob | null>(null);
-  const [preview, setPreview] = useState("");
+  const preview = useObjectUrl(blob);
   const [error, setError] = useState("");
-  useEffect(() => () => { if (preview) URL.revokeObjectURL(preview); }, [preview]);
   const generate = async () => {
     if (!file) { setError("请先选择照片。 "); return; }
     try {
@@ -251,9 +248,8 @@ function IdPhotoTool() {
       const width = image.naturalWidth * scale; const height = image.naturalHeight * scale;
       context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
       const nextBlob = await canvasToBlob(canvas, "image/jpeg", 0.92);
-      if (preview) URL.revokeObjectURL(preview);
-      setBlob(nextBlob); setPreview(URL.createObjectURL(nextBlob)); setError("");
-    } catch (cause) { setError(cause instanceof Error ? cause.message : "证件照生成失败。 "); }
+      setBlob(nextBlob); setError("");
+    } catch (cause) { setError(errorMessage(cause, "证件照生成失败。 ")); }
   };
   return <div className="tool-workspace-grid"><div className="tool-panel"><ToolLabel>照片</ToolLabel><FilePicker accept="image/*" onChange={(files) => setFile(files[0] ?? null)} label="选择本地人像照片" /><ToolLabel htmlFor="id-photo-background">背景色</ToolLabel><select className="tool-select" id="id-photo-background" onChange={(event) => setBackground(event.target.value)} value={background}><option value="#4388d8">蓝底</option><option value="#ffffff">白底</option><option value="#e83f3f">红底</option></select><button className="primary-button" onClick={generate} type="button">生成一寸比例照片</button><p>这是等比裁切和纯色铺底，不包含人像抠图、合规尺寸审核或证件照真实性判断。</p>{error && <ToolError>{error}</ToolError>}</div><div className="tool-panel"><ToolLabel>预览</ToolLabel>{preview ? <img alt="证件照预览" src={preview} style={{ maxWidth: 220, width: "100%" }} /> : <div className="result-box muted">生成后显示 295×413 像素预览。</div>}<div className="tool-actions"><DownloadButton blob={blob} filename="id-photo.jpg" /></div></div></div>;
 }

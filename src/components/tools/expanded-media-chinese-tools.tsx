@@ -31,7 +31,7 @@ import {
   parseChoiceOptions,
   searchAsciiTable,
 } from "@/lib/expanded-media-chinese-utils";
-import { CopyButton, FilePicker, ToolError, ToolLabel, ToolSuccess, downloadBlob } from "./shared";
+import { CopyButton, FilePicker, ToolError, ToolLabel, ToolSuccess, downloadBlob, useObjectUrl } from "./shared";
 
 const TOOL_TITLES: Readonly<Record<string, string>> = {
   "subtitle-convert": "字幕格式转换",
@@ -68,7 +68,7 @@ function downloadText(text: string, filename: string, mimeType = "text/plain;cha
   downloadBlob(new Blob([text], { type: mimeType }), filename);
 }
 
-function ToolIntro({ children }: { children: React.ReactNode }) {
+function ToolNoteIntro({ children }: { children: React.ReactNode }) {
   return <p className="tool-note" style={{ marginTop: 0 }}>{children}</p>;
 }
 
@@ -105,7 +105,7 @@ export function ExpandedMediaChineseTools({ toolId }: { toolId: string }) {
     case "hanzi-pinyin":
       return <HanziPinyin />;
     default:
-      return <div className="tool-panel"><strong>{TOOL_TITLES[toolId] ?? toolId}</strong><ToolIntro>这个模块暂未登记该 toolId；不会伪造处理结果。</ToolIntro></div>;
+      return <div className="tool-panel"><strong>{TOOL_TITLES[toolId] ?? toolId}</strong><ToolNoteIntro>这个模块暂未登记该 toolId；不会伪造处理结果。</ToolNoteIntro></div>;
   }
 }
 
@@ -151,7 +151,7 @@ function SubtitleConvert() {
 
   return <div className="tool-workspace-grid">
     <div className="tool-panel">
-      <ToolIntro>SRT、VTT、LRC 的基础时间轴和文本互转。时间偏移以毫秒计算，负数会把时间轴向前移动并钳制到 0。</ToolIntro>
+      <ToolNoteIntro>SRT、VTT、LRC 的基础时间轴和文本互转。时间偏移以毫秒计算，负数会把时间轴向前移动并钳制到 0。</ToolNoteIntro>
       <FilePicker accept=".srt,.vtt,.lrc,text/plain" label="选择本地字幕文件" onChange={loadFile} />
       {fileName && <ToolSuccess>已读取 {fileName}，没有上传。</ToolSuccess>}
       <ToolLabel htmlFor="subtitle-input">字幕内容</ToolLabel>
@@ -168,7 +168,7 @@ function SubtitleConvert() {
       <ToolLabel>转换结果</ToolLabel>
       {result ? <pre className="result-box">{result}</pre> : <EmptyState>点击“转换字幕”后显示结果。</EmptyState>}
       <div className="tool-actions"><CopyButton text={result} /><button className="secondary-button" disabled={!result} onClick={() => result && downloadText(result, `converted.${to}`, to === "vtt" ? "text/vtt;charset=utf-8" : "text/plain;charset=utf-8")} type="button"><DownloadSimple size={16} /> 下载 {to.toUpperCase()}</button></div>
-      <ToolIntro>仅覆盖基础时间轴与文本；ASS 样式、复杂定位、编码自动修复和外部字幕库不在浏览器原生范围内。</ToolIntro>
+      <ToolNoteIntro>仅覆盖基础时间轴与文本；ASS 样式、复杂定位、编码自动修复和外部字幕库不在浏览器原生范围内。</ToolNoteIntro>
     </div>
   </div>;
 }
@@ -197,31 +197,19 @@ function AudioTool({ toolId }: { toolId: AudioToolId }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Blob | null>(null);
-  const [previewUrl, setPreviewUrl] = useState("");
+  const previewUrl = useObjectUrl(result);
   const [startSeconds, setStartSeconds] = useState(0);
   const [endSeconds, setEndSeconds] = useState(0);
   const [gainDb, setGainDb] = useState(0);
   const [fadeInSeconds, setFadeInSeconds] = useState(0);
   const [fadeOutSeconds, setFadeOutSeconds] = useState(0);
-  const previewUrlRef = useRef("");
   const duration = audio ? audioDurationSeconds(audio) : 0;
-
-  useEffect(() => () => {
-    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
-  }, []);
-
-  const clearPreview = () => {
-    if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
-    previewUrlRef.current = "";
-    setPreviewUrl("");
-  };
 
   const load = async (files: File[]) => {
     const file = files[0];
     if (!file) return;
     setLoading(true);
     setError("");
-    clearPreview();
     setResult(null);
     try {
       const decoded = await decodeLocalAudio(file);
@@ -254,10 +242,6 @@ function AudioTool({ toolId }: { toolId: AudioToolId }) {
       });
       const wav = encodeWav(processed);
       const blob = new Blob([wav.buffer as ArrayBuffer], { type: "audio/wav" });
-      clearPreview();
-      const url = URL.createObjectURL(blob);
-      previewUrlRef.current = url;
-      setPreviewUrl(url);
       setResult(blob);
       setError("");
     } catch (cause) {
@@ -269,7 +253,7 @@ function AudioTool({ toolId }: { toolId: AudioToolId }) {
   const title = toolId === "audio-trim" ? "音频剪辑" : toolId === "audio-volume" ? "音量调整" : "音频淡入淡出";
   return <div className="tool-workspace-grid">
     <div className="tool-panel">
-      <ToolIntro>文件在当前浏览器内通过 Web Audio 解码，处理后只导出 WAV。浏览器原生没有 MP3、AAC、M4A 或 FLAC 编码器，因此不会伪装提供这些输出格式。</ToolIntro>
+      <ToolNoteIntro>文件在当前浏览器内通过 Web Audio 解码，处理后只导出 WAV。浏览器原生没有 MP3、AAC、M4A 或 FLAC 编码器，因此不会伪装提供这些输出格式。</ToolNoteIntro>
       <FilePicker accept="audio/*" label="选择本地音频文件" onChange={load} />
       {fileName && <div className="file-info"><strong>{fileName}</strong><span>{duration.toFixed(2)} 秒 · {audio?.channels.length ?? 0} 声道</span></div>}
       {toolId === "audio-trim" && <div className="field-grid" style={{ marginTop: 14 }}><div><ToolLabel htmlFor="audio-start">开始（秒）</ToolLabel><input className="tool-input" id="audio-start" max={duration} min={0} onChange={(event) => setStartSeconds(Number(event.target.value))} step="0.01" type="number" value={startSeconds} /></div><div><ToolLabel htmlFor="audio-end">结束（秒）</ToolLabel><input className="tool-input" id="audio-end" max={duration} min={0} onChange={(event) => setEndSeconds(Number(event.target.value))} step="0.01" type="number" value={endSeconds} /></div></div>}
@@ -299,7 +283,7 @@ function WorldClock() {
     };
   }, []);
   return <div className="tool-panel">
-    <ToolIntro>使用浏览器内置的 IANA 时区数据实时刷新；不会请求网络。勾选需要对照的城市即可规划跨时区会议。</ToolIntro>
+    <ToolNoteIntro>使用浏览器内置的 IANA 时区数据实时刷新；不会请求网络。勾选需要对照的城市即可规划跨时区会议。</ToolNoteIntro>
     <div className="field-grid">{WORLD_CLOCK_ZONES.map((zone) => <label key={zone.id} style={{ display: "flex", alignItems: "center", gap: 7, color: "var(--text-soft)", fontSize: 12 }}><input checked={visibleZones.includes(zone.id)} onChange={(event) => setVisibleZones((current) => event.target.checked ? [...current, zone.id] : current.filter((id) => id !== zone.id))} type="checkbox" />{zone.label}</label>)}</div>
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginTop: 16 }}>{WORLD_CLOCK_ZONES.filter((zone) => visibleZones.includes(zone.id)).map((zone) => { const reading = formatWorldClock(now, zone.timeZone); return <div className="result-box" key={zone.id} style={{ minHeight: 0 }}><strong>{zone.label}</strong><div style={{ fontSize: 24, marginTop: 7 }}>{reading.time}</div><div>{reading.date}</div><small>{reading.zone}</small></div>; })}</div>
   </div>;
@@ -340,7 +324,7 @@ function TimerTool() {
     setRunning(true);
   };
   return <div className="tool-panel" style={{ textAlign: "center" }}>
-    <ToolIntro>倒计时在本地页面运行。切换标签页时浏览器可能降低刷新频率，但恢复后会按真实时间校正。</ToolIntro>
+    <ToolNoteIntro>倒计时在本地页面运行。切换标签页时浏览器可能降低刷新频率，但恢复后会按真实时间校正。</ToolNoteIntro>
     <div className="result-box" aria-live="polite" style={{ fontSize: "clamp(42px, 10vw, 80px)", fontWeight: 700, minHeight: 0, paddingBlock: 28 }}>{formatDuration(remaining)}</div>
     <div style={{ maxWidth: 260, margin: "16px auto 0" }}><ToolLabel htmlFor="timer-seconds">时长（秒）</ToolLabel><input className="tool-input" disabled={running} id="timer-seconds" min={1} onChange={(event) => { const next = clampSeconds(Number(event.target.value)); setInputSeconds(next); if (!running) setRemaining(next * 1000); }} type="number" value={inputSeconds} /></div>
     <div className="tool-actions" style={{ justifyContent: "center" }}><button className="primary-button" onClick={running ? () => setRunning(false) : start} type="button">{running ? <><Pause size={16} /> 暂停</> : <><Play size={16} /> 开始</>}</button><button className="secondary-button" onClick={reset} type="button"><ArrowCounterClockwise size={16} /> 重置</button></div>
@@ -367,7 +351,7 @@ function PasswordGenerator() {
   };
   const toggle = (key: keyof typeof options) => setOptions((current) => ({ ...current, [key]: !current[key] }));
   return <div className="tool-workspace-grid">
-    <div className="tool-panel"><ToolIntro>使用浏览器随机数生成密码；密码不会保存到服务器。历史只保存在当前页面内，刷新后清空。</ToolIntro><ToolLabel htmlFor="password-length">长度：{length}</ToolLabel><input id="password-length" max={128} min={4} onChange={(event) => setLength(clampSeconds(Number(event.target.value), 4, 128))} type="range" value={length} style={{ width: "100%" }} /><div style={{ display: "grid", gap: 9, marginTop: 14 }}>{(["lowercase", "uppercase", "numbers", "symbols", "excludeAmbiguous"] as const).map((key) => <label key={key} style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: "var(--text-soft)" }}><input checked={options[key]} onChange={() => toggle(key)} type="checkbox" />{key === "lowercase" ? "小写字母" : key === "uppercase" ? "大写字母" : key === "numbers" ? "数字" : key === "symbols" ? "符号" : "排除易混淆字符（Il1O0o）"}</label>)}</div><div className="tool-actions"><button className="primary-button" onClick={generate} type="button"><Shuffle size={16} /> 生成密码</button></div>{error && <ToolError>{error}</ToolError>}</div>
+    <div className="tool-panel"><ToolNoteIntro>使用浏览器随机数生成密码；密码不会保存到服务器。历史只保存在当前页面内，刷新后清空。</ToolNoteIntro><ToolLabel htmlFor="password-length">长度：{length}</ToolLabel><input id="password-length" max={128} min={4} onChange={(event) => setLength(clampSeconds(Number(event.target.value), 4, 128))} type="range" value={length} style={{ width: "100%" }} /><div style={{ display: "grid", gap: 9, marginTop: 14 }}>{(["lowercase", "uppercase", "numbers", "symbols", "excludeAmbiguous"] as const).map((key) => <label key={key} style={{ display: "flex", alignItems: "center", gap: 7, fontSize: 12, color: "var(--text-soft)" }}><input checked={options[key]} onChange={() => toggle(key)} type="checkbox" />{key === "lowercase" ? "小写字母" : key === "uppercase" ? "大写字母" : key === "numbers" ? "数字" : key === "symbols" ? "符号" : "排除易混淆字符（Il1O0o）"}</label>)}</div><div className="tool-actions"><button className="primary-button" onClick={generate} type="button"><Shuffle size={16} /> 生成密码</button></div>{error && <ToolError>{error}</ToolError>}</div>
     <div className="tool-panel"><ToolLabel>生成结果</ToolLabel><input className="tool-input" readOnly type="text" value={password} placeholder="点击生成密码" /><div className="tool-actions"><CopyButton text={password} /></div><ToolLabel>当前页面历史</ToolLabel>{history.length ? <div className="match-list">{history.map((item, index) => <code className="match-item" key={`${item}-${index}`}>{item}</code>)}</div> : <EmptyState>还没有生成记录。</EmptyState>}</div>
   </div>;
 }
@@ -421,7 +405,7 @@ function TypingSpeed() {
     }
   };
   return <div className="tool-workspace-grid">
-    <div className="tool-panel"><ToolIntro>开始后在输入框中打字，统计正确字符/分钟与正确率。计时和文本都只保留在当前页面。</ToolIntro><ToolLabel>练习文本</ToolLabel><div className="result-box" style={{ minHeight: 0 }}>{reference}</div><div className="tool-actions"><button className="secondary-button" onClick={() => reset((sampleIndex + 1) % TYPING_SAMPLES.length)} type="button"><Shuffle size={16} /> 换一段</button><button className="secondary-button" onClick={() => reset()} type="button"><ArrowCounterClockwise size={16} /> 重置</button></div></div>
+    <div className="tool-panel"><ToolNoteIntro>开始后在输入框中打字，统计正确字符/分钟与正确率。计时和文本都只保留在当前页面。</ToolNoteIntro><ToolLabel>练习文本</ToolLabel><div className="result-box" style={{ minHeight: 0 }}>{reference}</div><div className="tool-actions"><button className="secondary-button" onClick={() => reset((sampleIndex + 1) % TYPING_SAMPLES.length)} type="button"><Shuffle size={16} /> 换一段</button><button className="secondary-button" onClick={() => reset()} type="button"><ArrowCounterClockwise size={16} /> 重置</button></div></div>
     <div className="tool-panel"><ToolLabel htmlFor="typing-input">你的输入</ToolLabel><textarea className="tool-textarea" disabled={!running} id="typing-input" onChange={(event) => handleInput(event.target.value)} placeholder={running ? "开始输入…" : "点击开始后输入"} value={input} /><div className="tool-actions"><button className="primary-button" onClick={running ? () => { setElapsedMs(startedAt === null ? elapsedMs : Date.now() - startedAt); setRunning(false); } : start} type="button">{running ? <><Pause size={16} /> 暂停</> : <><Play size={16} /> {finished ? "再次开始" : "开始测试"}</>}</button></div><div className="stats-grid"><div className="stat-box"><strong>{metrics.charactersPerMinute.toFixed(0)}</strong><span>字/分钟</span></div><div className="stat-box"><strong>{metrics.accuracy.toFixed(1)}%</strong><span>正确率</span></div><div className="stat-box"><strong>{metrics.correctCharacters}</strong><span>正确字</span></div><div className="stat-box"><strong>{metrics.incorrectCharacters}</strong><span>错误字</span></div><div className="stat-box"><strong>{formatDuration(elapsedMs)}</strong><span>用时</span></div></div>{bestCpm > 0 && <p>本页最佳：{bestCpm.toFixed(0)} 字/分钟</p>}</div>
   </div>;
 }
@@ -489,7 +473,7 @@ function MemoryMatch() {
     }, 650);
   };
 
-  return <div className="tool-panel"><ToolIntro>翻开两张卡片寻找相同图案，步数和计时在本地记录。没有网络，也不会保存卡片内容。</ToolIntro><div className="field-grid"><div><ToolLabel htmlFor="memory-theme">主题</ToolLabel><select className="tool-select" id="memory-theme" onChange={(event) => reset(event.target.value as MemoryTheme, pairCount)} value={theme}>{Object.keys(MEMORY_THEME_ITEMS).map((key) => <option key={key} value={key}>{key === "emoji" ? "Emoji" : key === "flags" ? "国旗" : key === "animals" ? "动物" : key === "fruits" ? "水果" : key === "numbers" ? "数字" : "汉字"}</option>)}</select></div><div><ToolLabel htmlFor="memory-size">牌面</ToolLabel><select className="tool-select" id="memory-size" onChange={(event) => reset(theme, Number(event.target.value))} value={pairCount}>{MEMORY_PAIR_OPTIONS.map((value) => <option key={value} value={value}>{value === 18 ? "6 × 6" : value === 10 ? "4 × 5" : value === 8 ? "4 × 4" : "3 × 4"}</option>)}</select></div></div><div className="tool-actions"><button className="secondary-button" onClick={() => reset()} type="button"><ArrowCounterClockwise size={16} /> 重新开局</button><span style={{ alignSelf: "center", color: "var(--text-muted)", fontSize: 12 }}>步数 {moves} · 时间 {formatDuration(elapsed)} · 配对 {matchedPairs}/{pairCount}</span></div><div style={{ display: "grid", gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 8, marginTop: 16 }}>{deck.map((card) => <MemoryCardButton card={card} flipped={flipped.includes(card.id)} key={card.id} onClick={() => flip(card)} />)}</div>{finished && <ToolSuccess>全部配对完成！共 {moves} 步，用时 {formatDuration(elapsed)}。</ToolSuccess>}</div>;
+  return <div className="tool-panel"><ToolNoteIntro>翻开两张卡片寻找相同图案，步数和计时在本地记录。没有网络，也不会保存卡片内容。</ToolNoteIntro><div className="field-grid"><div><ToolLabel htmlFor="memory-theme">主题</ToolLabel><select className="tool-select" id="memory-theme" onChange={(event) => reset(event.target.value as MemoryTheme, pairCount)} value={theme}>{Object.keys(MEMORY_THEME_ITEMS).map((key) => <option key={key} value={key}>{key === "emoji" ? "Emoji" : key === "flags" ? "国旗" : key === "animals" ? "动物" : key === "fruits" ? "水果" : key === "numbers" ? "数字" : "汉字"}</option>)}</select></div><div><ToolLabel htmlFor="memory-size">牌面</ToolLabel><select className="tool-select" id="memory-size" onChange={(event) => reset(theme, Number(event.target.value))} value={pairCount}>{MEMORY_PAIR_OPTIONS.map((value) => <option key={value} value={value}>{value === 18 ? "6 × 6" : value === 10 ? "4 × 5" : value === 8 ? "4 × 4" : "3 × 4"}</option>)}</select></div></div><div className="tool-actions"><button className="secondary-button" onClick={() => reset()} type="button"><ArrowCounterClockwise size={16} /> 重新开局</button><span style={{ alignSelf: "center", color: "var(--text-muted)", fontSize: 12 }}>步数 {moves} · 时间 {formatDuration(elapsed)} · 配对 {matchedPairs}/{pairCount}</span></div><div style={{ display: "grid", gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`, gap: 8, marginTop: 16 }}>{deck.map((card) => <MemoryCardButton card={card} flipped={flipped.includes(card.id)} key={card.id} onClick={() => flip(card)} />)}</div>{finished && <ToolSuccess>全部配对完成！共 {moves} 步，用时 {formatDuration(elapsed)}。</ToolSuccess>}</div>;
 }
 
 function MemoryCardButton({ card, flipped, onClick }: { card: MemoryCard; flipped: boolean; onClick: () => void }) {
@@ -515,7 +499,7 @@ function RandomDraw() {
       setError(cause instanceof Error ? cause.message : "抽签失败，请先输入选项。 ");
     }
   };
-  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolIntro>每行一个选项，也支持逗号分隔。多签会在本次抽取中去重；“重新抽签”会产生新的本地随机结果。</ToolIntro><ToolLabel htmlFor="draw-options">候选项</ToolLabel><textarea className="tool-textarea" id="draw-options" onChange={(event) => setInput(event.target.value)} value={input} /><div style={{ marginTop: 12 }}><ToolLabel htmlFor="draw-count">抽取数量</ToolLabel><input className="tool-input" id="draw-count" min={1} onChange={(event) => setCount(Math.max(1, Number(event.target.value) || 1))} type="number" value={count} /></div><div className="tool-actions"><button className="primary-button" onClick={draw} type="button"><Shuffle size={16} /> 抽签</button></div>{error && <ToolError>{error}</ToolError>}</div><div className="tool-panel"><ToolLabel>本次结果</ToolLabel>{result.length ? <div className="match-list">{result.map((value, index) => <div className="match-item" key={`${value}-${index}`} style={{ fontSize: 18 }}>{value}</div>)}</div> : <EmptyState>点击“抽签”开始。</EmptyState>}<ToolLabel>历史记录</ToolLabel>{history.length ? <div className="match-list">{history.map((items, index) => <div className="match-item" key={`${items.join("|")}-${index}`}>{items.join("、")}</div>)}</div> : <p>历史只存在当前页面。</p>}</div></div>;
+  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolNoteIntro>每行一个选项，也支持逗号分隔。多签会在本次抽取中去重；“重新抽签”会产生新的本地随机结果。</ToolNoteIntro><ToolLabel htmlFor="draw-options">候选项</ToolLabel><textarea className="tool-textarea" id="draw-options" onChange={(event) => setInput(event.target.value)} value={input} /><div style={{ marginTop: 12 }}><ToolLabel htmlFor="draw-count">抽取数量</ToolLabel><input className="tool-input" id="draw-count" min={1} onChange={(event) => setCount(Math.max(1, Number(event.target.value) || 1))} type="number" value={count} /></div><div className="tool-actions"><button className="primary-button" onClick={draw} type="button"><Shuffle size={16} /> 抽签</button></div>{error && <ToolError>{error}</ToolError>}</div><div className="tool-panel"><ToolLabel>本次结果</ToolLabel>{result.length ? <div className="match-list">{result.map((value, index) => <div className="match-item" key={`${value}-${index}`} style={{ fontSize: 18 }}>{value}</div>)}</div> : <EmptyState>点击“抽签”开始。</EmptyState>}<ToolLabel>历史记录</ToolLabel>{history.length ? <div className="match-list">{history.map((items, index) => <div className="match-item" key={`${items.join("|")}-${index}`}>{items.join("、")}</div>)}</div> : <p>历史只存在当前页面。</p>}</div></div>;
 }
 
 function drawWheel(canvas: HTMLCanvasElement, options: readonly string[]) {
@@ -602,7 +586,7 @@ function DecisionWheel() {
     }, 3100);
   };
 
-  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolIntro>转盘动画和随机选择都在浏览器内完成。输入一行一个选项，修改选项后再点击转动。</ToolIntro><ToolLabel htmlFor="wheel-options">转盘选项</ToolLabel><textarea className="tool-textarea" id="wheel-options" onChange={(event) => setInput(event.target.value)} value={input} /><div className="tool-actions"><button className="primary-button" disabled={spinning} onClick={spin} type="button"><Shuffle size={16} /> {spinning ? "转动中…" : "转动转盘"}</button></div>{error && <ToolError>{error}</ToolError>}<p>当前 {options.length} 个选项；结果不会发送到网络。</p></div><div className="tool-panel" style={{ textAlign: "center" }}><div style={{ position: "relative", width: "min(320px, 100%)", margin: "0 auto" }}><div style={{ position: "absolute", zIndex: 2, top: -7, left: "calc(50% - 10px)", width: 0, height: 0, borderLeft: "10px solid transparent", borderRight: "10px solid transparent", borderTop: "22px solid #0f172a" }} /><canvas ref={canvas} width={320} height={320} style={{ display: "block", width: "100%", height: "auto", borderRadius: "50%", transform: `rotate(${rotation}deg)`, transition: spinning ? "transform 3s cubic-bezier(.12,.75,.18,1)" : "none", boxShadow: "0 10px 24px rgba(15,23,42,.12)" }} /></div><div className="result-box" aria-live="polite" style={{ minHeight: 0, marginTop: 14, fontSize: 20 }}>{result || "等待转盘结果"}</div><ToolLabel>历史记录</ToolLabel>{history.length ? <div className="match-list">{history.map((value, index) => <div className="match-item" key={`${value}-${index}`}>{value}</div>)}</div> : <p>历史只存在当前页面。</p>}</div></div>;
+  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolNoteIntro>转盘动画和随机选择都在浏览器内完成。输入一行一个选项，修改选项后再点击转动。</ToolNoteIntro><ToolLabel htmlFor="wheel-options">转盘选项</ToolLabel><textarea className="tool-textarea" id="wheel-options" onChange={(event) => setInput(event.target.value)} value={input} /><div className="tool-actions"><button className="primary-button" disabled={spinning} onClick={spin} type="button"><Shuffle size={16} /> {spinning ? "转动中…" : "转动转盘"}</button></div>{error && <ToolError>{error}</ToolError>}<p>当前 {options.length} 个选项；结果不会发送到网络。</p></div><div className="tool-panel" style={{ textAlign: "center" }}><div style={{ position: "relative", width: "min(320px, 100%)", margin: "0 auto" }}><div style={{ position: "absolute", zIndex: 2, top: -7, left: "calc(50% - 10px)", width: 0, height: 0, borderLeft: "10px solid transparent", borderRight: "10px solid transparent", borderTop: "22px solid #0f172a" }} /><canvas ref={canvas} width={320} height={320} style={{ display: "block", width: "100%", height: "auto", borderRadius: "50%", transform: `rotate(${rotation}deg)`, transition: spinning ? "transform 3s cubic-bezier(.12,.75,.18,1)" : "none", boxShadow: "0 10px 24px rgba(15,23,42,.12)" }} /></div><div className="result-box" aria-live="polite" style={{ minHeight: 0, marginTop: 14, fontSize: 20 }}>{result || "等待转盘结果"}</div><ToolLabel>历史记录</ToolLabel>{history.length ? <div className="match-list">{history.map((value, index) => <div className="match-item" key={`${value}-${index}`}>{value}</div>)}</div> : <p>历史只存在当前页面。</p>}</div></div>;
 }
 
 const POMODORO_LABELS: Readonly<Record<PomodoroPhase, string>> = { focus: "专注", short: "短休息", long: "长休息" };
@@ -658,7 +642,7 @@ function Pomodoro() {
     setDurations((current) => ({ ...current, [key]: next }));
     if (!running && phase === key) setRemaining(next * 1000);
   };
-  return <div className="tool-panel" style={{ textAlign: "center" }}><ToolIntro>专注、短休息、长休息在当前页面倒计时；阶段不会上传。完成专注后可手动进入下一阶段，避免在后台偷偷播放声音。</ToolIntro><div className="tool-actions" style={{ justifyContent: "center" }}>{(Object.keys(POMODORO_LABELS) as PomodoroPhase[]).map((key) => <button className={key === phase ? "primary-button" : "secondary-button"} key={key} onClick={() => selectPhase(key)} type="button">{POMODORO_LABELS[key]}</button>)}</div><div className="result-box" aria-live="polite" style={{ fontSize: "clamp(42px, 10vw, 80px)", fontWeight: 700, minHeight: 0, paddingBlock: 28 }}>{formatDuration(remaining)}</div><div className="field-grid" style={{ marginTop: 14, textAlign: "left" }}>{(Object.keys(POMODORO_LABELS) as PomodoroPhase[]).map((key) => <div key={key}><ToolLabel htmlFor={`pomodoro-${key}`}>{POMODORO_LABELS[key]}（分钟）</ToolLabel><input className="tool-input" disabled={running} id={`pomodoro-${key}`} max={120} min={1} onChange={(event) => updateDuration(key, Number(event.target.value))} type="number" value={Math.round(durations[key] / 60)} /></div>)}</div><div className="tool-actions" style={{ justifyContent: "center" }}><button className="primary-button" onClick={running ? () => setRunning(false) : start} type="button">{running ? <><Pause size={16} /> 暂停</> : <><Play size={16} /> 开始</>}</button><button className="secondary-button" onClick={reset} type="button"><ArrowCounterClockwise size={16} /> 重置</button><button className="secondary-button" onClick={nextPhase} type="button">下一阶段</button></div>{completed && <ToolSuccess>{POMODORO_LABELS[phase]}结束；点击“下一阶段”继续。</ToolSuccess>}<p>已完成专注 {completedFocus} 次。</p></div>;
+  return <div className="tool-panel" style={{ textAlign: "center" }}><ToolNoteIntro>专注、短休息、长休息在当前页面倒计时；阶段不会上传。完成专注后可手动进入下一阶段，避免在后台偷偷播放声音。</ToolNoteIntro><div className="tool-actions" style={{ justifyContent: "center" }}>{(Object.keys(POMODORO_LABELS) as PomodoroPhase[]).map((key) => <button className={key === phase ? "primary-button" : "secondary-button"} key={key} onClick={() => selectPhase(key)} type="button">{POMODORO_LABELS[key]}</button>)}</div><div className="result-box" aria-live="polite" style={{ fontSize: "clamp(42px, 10vw, 80px)", fontWeight: 700, minHeight: 0, paddingBlock: 28 }}>{formatDuration(remaining)}</div><div className="field-grid" style={{ marginTop: 14, textAlign: "left" }}>{(Object.keys(POMODORO_LABELS) as PomodoroPhase[]).map((key) => <div key={key}><ToolLabel htmlFor={`pomodoro-${key}`}>{POMODORO_LABELS[key]}（分钟）</ToolLabel><input className="tool-input" disabled={running} id={`pomodoro-${key}`} max={120} min={1} onChange={(event) => updateDuration(key, Number(event.target.value))} type="number" value={Math.round(durations[key] / 60)} /></div>)}</div><div className="tool-actions" style={{ justifyContent: "center" }}><button className="primary-button" onClick={running ? () => setRunning(false) : start} type="button">{running ? <><Pause size={16} /> 暂停</> : <><Play size={16} /> 开始</>}</button><button className="secondary-button" onClick={reset} type="button"><ArrowCounterClockwise size={16} /> 重置</button><button className="secondary-button" onClick={nextPhase} type="button">下一阶段</button></div>{completed && <ToolSuccess>{POMODORO_LABELS[phase]}结束；点击“下一阶段”继续。</ToolSuccess>}<p>已完成专注 {completedFocus} 次。</p></div>;
 }
 
 function AsciiTable() {
@@ -666,12 +650,12 @@ function AsciiTable() {
   const [extended, setExtended] = useState(false);
   const entries = useMemo(() => searchAsciiTable(query, extended), [extended, query]);
   const total = createAsciiTable(extended).length;
-  return <div className="tool-panel"><ToolIntro>提供 0–127 ASCII；勾选扩展后显示浏览器按 Latin-1 解释的 128–255 字节。可按十进制、十六进制、字符、控制名或转义序列查询。</ToolIntro><div className="field-grid"><div><ToolLabel htmlFor="ascii-query">查询</ToolLabel><input className="tool-input" id="ascii-query" onChange={(event) => setQuery(event.target.value)} placeholder="例如 65、41、LF、A" value={query} /></div><label style={{ display: "flex", alignItems: "center", gap: 7, alignSelf: "end", minHeight: 40, color: "var(--text-soft)", fontSize: 12 }}><input checked={extended} onChange={(event) => setExtended(event.target.checked)} type="checkbox" />显示扩展 128–255</label></div><p>当前显示 {entries.length} / {total} 项。</p><div style={{ maxHeight: 430, overflow: "auto", marginTop: 12, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 8 }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}><thead><tr><th style={{ padding: 9, textAlign: "left" }}>DEC</th><th style={{ padding: 9, textAlign: "left" }}>HEX</th><th style={{ padding: 9, textAlign: "left" }}>OCT</th><th style={{ padding: 9, textAlign: "left" }}>BIN</th><th style={{ padding: 9, textAlign: "left" }}>字符/控制名</th><th style={{ padding: 9, textAlign: "left" }}>转义</th></tr></thead><tbody>{entries.map((entry) => <tr key={entry.code}><td style={{ padding: 8, borderTop: "1px solid var(--line)" }}>{entry.code}</td><td style={{ padding: 8, borderTop: "1px solid var(--line)" }}>{entry.hex}</td><td style={{ padding: 8, borderTop: "1px solid var(--line)" }}>{entry.octal}</td><td style={{ padding: 8, borderTop: "1px solid var(--line)", fontFamily: "ui-monospace, monospace" }}>{entry.binary}</td><td style={{ padding: 8, borderTop: "1px solid var(--line)" }}>{entry.display}</td><td style={{ padding: 8, borderTop: "1px solid var(--line)", fontFamily: "ui-monospace, monospace" }}>{entry.escape}</td></tr>)}</tbody></table>{!entries.length && <EmptyState>没有匹配的 ASCII 项。</EmptyState>}</div></div>;
+  return <div className="tool-panel"><ToolNoteIntro>提供 0–127 ASCII；勾选扩展后显示浏览器按 Latin-1 解释的 128–255 字节。可按十进制、十六进制、字符、控制名或转义序列查询。</ToolNoteIntro><div className="field-grid"><div><ToolLabel htmlFor="ascii-query">查询</ToolLabel><input className="tool-input" id="ascii-query" onChange={(event) => setQuery(event.target.value)} placeholder="例如 65、41、LF、A" value={query} /></div><label style={{ display: "flex", alignItems: "center", gap: 7, alignSelf: "end", minHeight: 40, color: "var(--text-soft)", fontSize: 12 }}><input checked={extended} onChange={(event) => setExtended(event.target.checked)} type="checkbox" />显示扩展 128–255</label></div><p>当前显示 {entries.length} / {total} 项。</p><div style={{ maxHeight: 430, overflow: "auto", marginTop: 12, background: "var(--surface)", border: "1px solid var(--line)", borderRadius: 8 }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}><thead><tr><th style={{ padding: 9, textAlign: "left" }}>DEC</th><th style={{ padding: 9, textAlign: "left" }}>HEX</th><th style={{ padding: 9, textAlign: "left" }}>OCT</th><th style={{ padding: 9, textAlign: "left" }}>BIN</th><th style={{ padding: 9, textAlign: "left" }}>字符/控制名</th><th style={{ padding: 9, textAlign: "left" }}>转义</th></tr></thead><tbody>{entries.map((entry) => <tr key={entry.code}><td style={{ padding: 8, borderTop: "1px solid var(--line)" }}>{entry.code}</td><td style={{ padding: 8, borderTop: "1px solid var(--line)" }}>{entry.hex}</td><td style={{ padding: 8, borderTop: "1px solid var(--line)" }}>{entry.octal}</td><td style={{ padding: 8, borderTop: "1px solid var(--line)", fontFamily: "ui-monospace, monospace" }}>{entry.binary}</td><td style={{ padding: 8, borderTop: "1px solid var(--line)" }}>{entry.display}</td><td style={{ padding: 8, borderTop: "1px solid var(--line)", fontFamily: "ui-monospace, monospace" }}>{entry.escape}</td></tr>)}</tbody></table>{!entries.length && <EmptyState>没有匹配的 ASCII 项。</EmptyState>}</div></div>;
 }
 
 function HanziPinyin() {
   const [input, setInput] = useState("你好，中国北京。欢迎使用在线工具箱。");
   const [format, setFormat] = useState<"tone" | "number" | "initial">("tone");
   const result = useMemo(() => hanziToPinyin(input, format), [format, input]);
-  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolIntro>{HANZI_PINYIN_SCOPE}</ToolIntro><ToolLabel htmlFor="hanzi-input">汉字文本</ToolLabel><textarea className="tool-textarea" id="hanzi-input" onChange={(event) => setInput(event.target.value)} value={input} /><div style={{ marginTop: 12 }}><ToolLabel htmlFor="pinyin-format">输出格式</ToolLabel><select className="tool-select" id="pinyin-format" onChange={(event) => setFormat(event.target.value as "tone" | "number" | "initial")} value={format}><option value="tone">带声调：nǐ hǎo</option><option value="number">数字声调：ni3 hao3</option><option value="initial">首字母：n h</option></select></div></div><div className="tool-panel"><ToolLabel>转换结果</ToolLabel><pre className="result-box">{result.output || "输入汉字后显示结果。"}</pre><div className="tool-actions"><CopyButton text={result.output} /></div>{result.unsupported.length ? <ToolError>未收录字符：{result.unsupported.join("、")}。它们已原样保留；本工具不会联网补充大型词库。</ToolError> : <ToolSuccess>当前文本中的汉字均在内置字表范围内，或不是汉字。</ToolSuccess>}</div></div>;
+  return <div className="tool-workspace-grid"><div className="tool-panel"><ToolNoteIntro>{HANZI_PINYIN_SCOPE}</ToolNoteIntro><ToolLabel htmlFor="hanzi-input">汉字文本</ToolLabel><textarea className="tool-textarea" id="hanzi-input" onChange={(event) => setInput(event.target.value)} value={input} /><div style={{ marginTop: 12 }}><ToolLabel htmlFor="pinyin-format">输出格式</ToolLabel><select className="tool-select" id="pinyin-format" onChange={(event) => setFormat(event.target.value as "tone" | "number" | "initial")} value={format}><option value="tone">带声调：nǐ hǎo</option><option value="number">数字声调：ni3 hao3</option><option value="initial">首字母：n h</option></select></div></div><div className="tool-panel"><ToolLabel>转换结果</ToolLabel><pre className="result-box">{result.output || "输入汉字后显示结果。"}</pre><div className="tool-actions"><CopyButton text={result.output} /></div>{result.unsupported.length ? <ToolError>未收录字符：{result.unsupported.join("、")}。它们已原样保留；本工具不会联网补充大型词库。</ToolError> : <ToolSuccess>当前文本中的汉字均在内置字表范围内，或不是汉字。</ToolSuccess>}</div></div>;
 }

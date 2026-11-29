@@ -1,6 +1,30 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Check, ClipboardText, DownloadSimple, ShieldCheck, UploadSimple } from "@phosphor-icons/react";
+
+export { errorMessage, formatBytes } from "@/lib/format";
+
+export function ToolIntro({ children }: { children: React.ReactNode }) {
+  return <p className="tool-intro">{children}</p>;
+}
+
+export function useObjectUrl(blob: Blob | null): string {
+  const [url, setUrl] = useState("");
+  useEffect(() => {
+    if (!blob) {
+      const timer = window.setTimeout(() => setUrl(""), 0);
+      return () => window.clearTimeout(timer);
+    }
+    const nextUrl = URL.createObjectURL(blob);
+    const timer = window.setTimeout(() => setUrl(nextUrl), 0);
+    return () => {
+      window.clearTimeout(timer);
+      URL.revokeObjectURL(nextUrl);
+    };
+  }, [blob]);
+  return url;
+}
 
 export function ToolSurface({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
   return (

@@ -3,7 +3,7 @@
 /* Object URLs are created from local Blobs/Files; next/image cannot optimize them. */
 /* eslint-disable @next/next/no-img-element */
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, FilePdf, ImageSquare, Plus, Trash } from "@phosphor-icons/react";
 import {
   calculateLongImageLayout,
@@ -27,12 +27,15 @@ import {
   canvasToBlob,
   CopyButton,
   DownloadButton,
+  errorMessage,
   FilePicker,
+  formatBytes,
   formatFileName,
   loadImage,
   ToolError,
   ToolLabel,
   ToolSuccess,
+  useObjectUrl,
 } from "./shared";
 
 type ImageBlobOutput = {
@@ -67,33 +70,6 @@ const ASPECT_PRESETS: Record<string, number | null> = {
   "9:16": 9 / 16,
 };
 
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof Error && cause.message ? cause.message : fallback;
-}
-
-function fileSizeLabel(file: Blob): string {
-  if (file.size < 1024) return `${file.size} B`;
-  if (file.size < 1024 * 1024) return `${Math.round(file.size / 1024)} KB`;
-  return `${(file.size / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function useObjectUrl(blob: Blob | null): string {
-  const [url, setUrl] = useState("");
-  useEffect(() => {
-    if (!blob) {
-      const timer = window.setTimeout(() => setUrl(""), 0);
-      return () => window.clearTimeout(timer);
-    }
-    const nextUrl = URL.createObjectURL(blob);
-    const timer = window.setTimeout(() => setUrl(nextUrl), 0);
-    return () => {
-      window.clearTimeout(timer);
-      URL.revokeObjectURL(nextUrl);
-    };
-  }, [blob]);
-  return url;
-}
-
 function ImageFilePreview({ file, alt }: { file: File | null; alt: string }) {
   const url = useObjectUrl(file);
   if (!file || !url) return <div className="result-box muted">选择图片后，这里会显示本地预览。</div>;
@@ -105,7 +81,7 @@ function ImageResult({ output, alt = "生成的图片预览" }: { output: ImageB
   if (!output) return <div className="result-box muted">执行处理后，结果预览会显示在这里。</div>;
   return (
     <div>
-      <div className="file-info"><strong>{output.filename}</strong><span>{fileSizeLabel(output.blob)}</span></div>
+      <div className="file-info"><strong>{output.filename}</strong><span>{formatBytes(output.blob.size)}</span></div>
       {url ? <img alt={alt} src={url} style={{ display: "block", width: "100%", maxHeight: 360, objectFit: "contain", marginTop: 12, background: "#fff", borderRadius: 8 }} /> : <div className="result-box muted">正在准备本地预览……</div>}
       <div className="tool-actions"><DownloadButton blob={output.blob} filename={output.filename} /></div>
     </div>
@@ -133,7 +109,7 @@ function FileRows({ files, onRemove, onMove }: { files: File[]; onRemove: (index
       {files.map((file, index) => (
         <div className="drop-file-row" key={`${file.name}-${file.lastModified}-${index}`}>
           <strong>{index + 1}. {file.name}</strong>
-          <span>{fileSizeLabel(file)}</span>
+          <span>{formatBytes(file.size)}</span>
           {onMove && <><button aria-label={`上移 ${file.name}`} disabled={index === 0} onClick={() => onMove(index, -1)} type="button"><ArrowUp size={15} /></button><button aria-label={`下移 ${file.name}`} disabled={index === files.length - 1} onClick={() => onMove(index, 1)} type="button"><ArrowDown size={15} /></button></>}
           <button aria-label={`移除 ${file.name}`} onClick={() => onRemove(index)} type="button"><Trash size={15} /></button>
         </div>
@@ -730,7 +706,7 @@ function PdfPageNumberTool() {
       <div className="tool-panel">
         <LocalNotice>页码直接写入 PDF 的文字层，原有文字和矢量内容会保留；密码保护或损坏的 PDF 会明确报错。</LocalNotice>
         <FilePicker accept="application/pdf,.pdf" label={file ? "重新选择 PDF" : "选择要加页码的 PDF"} onChange={(files) => { setFile(files[0] ?? null); setOutput(null); setError(""); }} />
-        {file && <div className="file-info"><strong>{file.name}</strong><span>{fileSizeLabel(file)}</span></div>}
+        {file && <div className="file-info"><strong>{file.name}</strong><span>{formatBytes(file.size)}</span></div>}
         <div className="field-grid" style={{ marginTop: 12 }}><div><ToolLabel htmlFor="page-number-format">页码格式</ToolLabel><select className="tool-select" id="page-number-format" onChange={(event) => setFormat(event.target.value as PageNumberFormat)} value={format}><option value="plain">1</option><option value="chinese">第 1 页</option><option value="fraction">1 / 总页数</option></select></div><div><ToolLabel htmlFor="page-number-position">位置</ToolLabel><select className="tool-select" id="page-number-position" onChange={(event) => setPosition(event.target.value as "top" | "bottom")} value={position}><option value="bottom">页脚居中</option><option value="top">页眉居中</option></select></div></div>
         <label style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 14, color: "var(--text-soft)", fontSize: 12 }}><input checked={skipCover} onChange={(event) => setSkipCover(event.target.checked)} type="checkbox" /> 跳过第一页（封面）</label>
         <div className="tool-actions"><button className="primary-button" onClick={run} type="button"><FilePdf size={16} /> 生成带页码 PDF</button></div>

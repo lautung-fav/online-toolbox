@@ -48,11 +48,7 @@ import {
   transformUrlText,
 } from "@/lib/expanded-tool-utils";
 import { HTTP_METHOD_REFERENCES, lookupHttpStatus, searchHttpReference } from "@/lib/http-reference";
-import { CopyButton, DownloadButton, FilePicker, ToolError, ToolLabel, ToolSuccess, copyText, formatFileName } from "./shared";
-
-function errorMessage(cause: unknown, fallback: string): string {
-  return cause instanceof Error ? cause.message : fallback;
-}
+import { CopyButton, DownloadButton, FilePicker, ToolError, ToolLabel, ToolSuccess, copyText, errorMessage, formatFileName } from "./shared";
 
 function makeTextBlob(value: string, mime = "text/plain;charset=utf-8"): Blob | null {
   return typeof Blob === "undefined" || !value ? null : new Blob([value], { type: mime });

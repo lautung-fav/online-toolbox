@@ -1,3 +1,5 @@
+import { escapeXml } from "./format";
+
 export interface HexDumpResult {
   text: string;
   kind: string;
@@ -346,10 +348,6 @@ export function jsonToSimpleYaml(input: string): string {
   const parsed = JSON.parse(input) as unknown;
   if (!isRecord(parsed)) throw new Error("当前 YAML 子集只输出 JSON 对象。 ");
   return Object.entries(parsed).map(([key, value]) => `${key}: ${typeof value === "string" ? JSON.stringify(value) : String(value)}`).join("\n");
-}
-
-export function escapeXml(value: string): string {
-  return value.replace(/&/gu, "&amp;").replace(/</gu, "&lt;").replace(/>/gu, "&gt;").replace(/"/gu, "&quot;").replace(/'/gu, "&#39;");
 }
 
 export function sanitizeSvgMarkup(input: string): string {
