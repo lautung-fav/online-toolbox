@@ -1,5 +1,5 @@
 // 电气工程（供配电系统）与结构工程共享域契约及纯函数校验、截断、格式化原语。
-// 遵循 CONTEXT.md 受控领域词汇，保持纯 TypeScript、零 React/DOM 依赖。
+// 遵循 GLOSSARY.md 受控领域词汇，保持纯 TypeScript、零 React/DOM 依赖。
 
 import {
   SQRT3,
@@ -52,7 +52,7 @@ export function parseNumberInRange(
   raw: number | string,
   min: number,
   max: number,
-  options?: { readonly minInclusive?: boolean; readonly maxInclusive?: boolean },
+  options?: { readonly minInclusive?: boolean; readonly maxInclusive?: boolean }
 ): number | null {
   if (!Number.isFinite(min) || !Number.isFinite(max) || min > max) return null;
   const value = parseField(raw);
@@ -66,7 +66,12 @@ export function parseNumberInRange(
 
 /** 将数值截断到闭区间 [min, max] 内；NaN 或无效上下限返回 NaN，-0 归一化为 0。 */
 export function clampNumber(value: number, min: number, max: number): number {
-  if (!Number.isFinite(min) || !Number.isFinite(max) || min > max || Number.isNaN(value)) {
+  if (
+    !Number.isFinite(min) ||
+    !Number.isFinite(max) ||
+    min > max ||
+    Number.isNaN(value)
+  ) {
     return Number.NaN;
   }
   const clamped = Math.min(max, Math.max(min, value));
@@ -81,7 +86,11 @@ export function roundTo(value: number, digits = 2): number {
 }
 
 /** 格式化计算数值并去除多余尾零；非有限值返回兜底占位符（默认 "—"）。 */
-export function formatEngineeringNumber(value: number, digits = 2, fallback = "—"): string {
+export function formatEngineeringNumber(
+  value: number,
+  digits = 2,
+  fallback = "—"
+): string {
   if (!Number.isFinite(value)) return fallback;
   return String(roundTo(value, digits));
 }
@@ -91,14 +100,18 @@ export function formatEngineeringWithUnit(
   value: number,
   unit: string,
   digits = 2,
-  fallback = "—",
+  fallback = "—"
 ): string {
   if (!Number.isFinite(value)) return fallback;
   return `${formatEngineeringNumber(value, digits, fallback)} ${unit}`;
 }
 
 /** 将比例值格式化为百分比字符串（例如 0.854 -> "85.4%"）；非有限值返回兜底占位符。 */
-export function formatPercent(ratio: number, digits = 1, fallback = "—"): string {
+export function formatPercent(
+  ratio: number,
+  digits = 1,
+  fallback = "—"
+): string {
   if (!Number.isFinite(ratio)) return fallback;
   return `${formatEngineeringNumber(ratio * 100, digits, fallback)}%`;
 }

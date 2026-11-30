@@ -41,5 +41,5 @@ Judgement-call engineering standards for Online Toolbox. Apply every applicable 
 
 ## Domain Terminology
 
-- Use the canonical Chinese product vocabulary defined in `CONTEXT.md` across UI copy, specs, issues, and test descriptions (for example, distinguish `本地处理`, `服务端处理`, and `服务端渲染`, and keep `收藏`, `最近使用`, and `热门工具` distinct).
-- Keep `CONTEXT.md` strictly product-domain terminology; record architectural and implementation decisions in `docs/adr/`.
+- Use the canonical Chinese product vocabulary defined in `GLOSSARY.md` across UI copy, specs, issues, and test descriptions (for example, distinguish `本地处理`, `服务端处理`, and `服务端渲染`, and keep `收藏`, `最近使用`, and `热门工具` distinct).
+- Keep `GLOSSARY.md` strictly product-domain terminology; record architectural and implementation decisions in `docs/adr/`.

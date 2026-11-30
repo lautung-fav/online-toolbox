@@ -1,9 +1,5 @@
-#!/usr/bin/env sh
-set -eu
-
-npm run typecheck
-npm run lint
-npm test
+npx lint-staged
+npm run check
 
 staged_files="$(git diff --cached --name-only --diff-filter=ACM || true)"
 

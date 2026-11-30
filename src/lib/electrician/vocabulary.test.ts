@@ -72,15 +72,17 @@ function collectStrings(value: unknown, out: string[] = []): string[] {
 }
 
 describe("Electrician public domain vocabulary guard", () => {
-  it("keeps catalog public metadata and exported presets, tables, and solver outputs free of CONTEXT.md avoided terms", () => {
-    const catalogVisible = toolRegistry.byCategory("electrician").map((tool) => ({
-      slug: tool.slug,
-      title: tool.title,
-      shortTitle: tool.shortTitle,
-      description: tool.description,
-      seoTitle: tool.seoTitle,
-      seoDescription: tool.seoDescription,
-    }));
+  it("keeps catalog public metadata and exported presets, tables, and solver outputs free of GLOSSARY.md avoided terms", () => {
+    const catalogVisible = toolRegistry
+      .byCategory("electrician")
+      .map((tool) => ({
+        slug: tool.slug,
+        title: tool.title,
+        shortTitle: tool.shortTitle,
+        description: tool.description,
+        seoTitle: tool.seoTitle,
+        seoDescription: tool.seoDescription,
+      }));
     const samples: unknown[] = [
       catalogVisible,
       AC_POWER_PRESETS,
@@ -107,9 +109,15 @@ describe("Electrician public domain vocabulary guard", () => {
       SELV_LIMITS,
       SHOCK_THRESHOLDS,
       ...AC_POWER_PRESETS.map((preset) => solveAcPowerCurrent(preset.data)),
-      ...LOAD_DEMAND_PRESETS.map((preset) => solveLoadDemandSummary(preset.data)),
-      ...POWER_FACTOR_PRESETS.map((preset) => solvePowerFactorCompensation(preset.data)),
-      ...CABLE_AMPACITY_PRESETS.map((preset) => solveCableAmpacity(preset.data)),
+      ...LOAD_DEMAND_PRESETS.map((preset) =>
+        solveLoadDemandSummary(preset.data)
+      ),
+      ...POWER_FACTOR_PRESETS.map((preset) =>
+        solvePowerFactorCompensation(preset.data)
+      ),
+      ...CABLE_AMPACITY_PRESETS.map((preset) =>
+        solveCableAmpacity(preset.data)
+      ),
       solveCableAmpacity({
         ...CABLE_AMPACITY_PRESETS[0].data,
         material: "aluminum",
@@ -117,9 +125,13 @@ describe("Electrician public domain vocabulary guard", () => {
         sizeMm2: 6,
       }),
       ...VOLTAGE_DROP_PRESETS.map((preset) => solveVoltageDrop(preset.data)),
-      ...CONDUIT_TRAY_PRESETS.map((preset) => solveConduitTrayFill(preset.data)),
+      ...CONDUIT_TRAY_PRESETS.map((preset) =>
+        solveConduitTrayFill(preset.data)
+      ),
       ...BREAKER_PRESETS.map((preset) => solveBreakerRcdSelection(preset.data)),
-      ...MOTOR_STAR_DELTA_PRESETS.map((preset) => solveMotorStarDelta(preset.data)),
+      ...MOTOR_STAR_DELTA_PRESETS.map((preset) =>
+        solveMotorStarDelta(preset.data)
+      ),
       ...SWITCH_TOPOLOGIES.map((topo) =>
         evaluateSwitchWiring({
           topology: topo.id,
@@ -129,7 +141,7 @@ describe("Electrician public domain vocabulary guard", () => {
           s1BTop: true,
           s2BTop: true,
           faultNeutralSwitched: false,
-        }),
+        })
       ),
       evaluateSwitchWiring({
         topology: "two-way-1gang",
@@ -140,13 +152,17 @@ describe("Electrician public domain vocabulary guard", () => {
         s2BTop: true,
         faultNeutralSwitched: true,
       }),
-      ...LIGHTING_PRESETS.map((preset) => solveLightingIlluminance(preset.data.input)),
+      ...LIGHTING_PRESETS.map((preset) =>
+        solveLightingIlluminance(preset.data.input)
+      ),
       solveLightingIlluminance({
         ...LIGHTING_PRESETS[7].data.input,
         efficacyLmPerW: 50,
       }),
       ...TT_PRESETS.map((preset) => validateTtGrounding(preset.data)),
-      ...IP_PRESETS.map((preset) => decodeIpRating(preset.data.first, preset.data.second)),
+      ...IP_PRESETS.map((preset) =>
+        decodeIpRating(preset.data.first, preset.data.second)
+      ),
       decodeIpRating(6, 8),
     ];
 

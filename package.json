@@ -8,8 +8,10 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
+    "lint:boundaries": "depcruise src app functions",
     "lint:ci": "actionlint",
     "typecheck": "next typegen && tsc --noEmit",
+    "check": "npm run typecheck && npm run lint && npm run lint:boundaries && npm test",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
@@ -21,8 +23,7 @@
     "deploy:prebuilt": "wrangler pages deploy out",
     "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts",
     "cf-typecheck": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts --check",
-    "hooks:install": "git config core.hooksPath .githooks",
-    "prepare": "git rev-parse --git-dir >/dev/null 2>&1 && git config core.hooksPath .githooks || true"
+    "prepare": "husky"
   },
   "dependencies": {
     "@phosphor-icons/react": "^2.1.10",
@@ -37,8 +38,12 @@
     "@types/node": "^26.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
+    "dependency-cruiser": "^18.9.0",
     "eslint": "9.39.5",
     "eslint-config-next": "^16.4.6",
+    "husky": "^9.1.7",
+    "lint-staged": "^17.6.3",
+    "prettier": "^3.10.1",
     "typescript": "5.9.3",
     "vitest": "4.1.10",
     "wrangler": "^4.169.0"

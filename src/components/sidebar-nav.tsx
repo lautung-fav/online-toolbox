@@ -4,20 +4,32 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useSyncExternalStore } from "react";
 import { CaretLeft, Clock, Star, Tag } from "@phosphor-icons/react";
-import { activeCategoryFor, parseHomeViewParam, type HomeView } from "@/lib/shell-navigation";
+import {
+  activeCategoryFor,
+  parseHomeViewParam,
+  type HomeView,
+} from "@/lib/shell-navigation";
 import type { ShellData } from "@/lib/shell-data";
 import { countValidIds, visitorStore } from "@/lib/visitor-state";
 import { ToolIcon } from "./icon";
 
-// 收藏计数是设备本地状态（CONTEXT.md：收藏）：直接订阅访客状态模块，
+// 收藏计数是设备本地状态（GLOSSARY.md：收藏）：直接订阅访客状态模块，
 // 并按 shell.toolCategoryBySlug 过滤失效 ID，避免计数与收藏列表漂移。
-function FavoriteCount({ toolCategoryBySlug }: { toolCategoryBySlug: Readonly<Record<string, string>> }) {
+function FavoriteCount({
+  toolCategoryBySlug,
+}: {
+  toolCategoryBySlug: Readonly<Record<string, string>>;
+}) {
   const { favoriteIds } = useSyncExternalStore(
     visitorStore.subscribe,
     visitorStore.getSnapshot,
-    visitorStore.getServerSnapshot,
+    visitorStore.getServerSnapshot
   );
-  return <span className="sidebar-count">{countValidIds(favoriteIds, toolCategoryBySlug)}</span>;
+  return (
+    <span className="sidebar-count">
+      {countValidIds(favoriteIds, toolCategoryBySlug)}
+    </span>
+  );
 }
 
 function SidebarPersonalLinksList({
@@ -40,7 +52,11 @@ function SidebarPersonalLinksList({
         href="/?view=favorites"
         onClick={onClose}
       >
-        <Star aria-hidden="true" size={19} weight={favActive ? "fill" : "regular"} />
+        <Star
+          aria-hidden="true"
+          size={19}
+          weight={favActive ? "fill" : "regular"}
+        />
         <span>我的收藏</span>
         <FavoriteCount toolCategoryBySlug={toolCategoryBySlug} />
       </Link>
@@ -50,7 +66,11 @@ function SidebarPersonalLinksList({
         href="/?view=recent"
         onClick={onClose}
       >
-        <Clock aria-hidden="true" size={19} weight={recentActive ? "fill" : "regular"} />
+        <Clock
+          aria-hidden="true"
+          size={19}
+          weight={recentActive ? "fill" : "regular"}
+        />
         <span>最近使用</span>
       </Link>
     </>
@@ -67,8 +87,15 @@ function SidebarPersonalLinks({
   toolCategoryBySlug: Readonly<Record<string, string>>;
 }) {
   const searchParams = useSearchParams();
-  const activeView: HomeView = pathname === "/" ? parseHomeViewParam(searchParams.get("view")) : "all";
-  return <SidebarPersonalLinksList activeView={activeView} onClose={onClose} toolCategoryBySlug={toolCategoryBySlug} />;
+  const activeView: HomeView =
+    pathname === "/" ? parseHomeViewParam(searchParams.get("view")) : "all";
+  return (
+    <SidebarPersonalLinksList
+      activeView={activeView}
+      onClose={onClose}
+      toolCategoryBySlug={toolCategoryBySlug}
+    />
+  );
 }
 
 interface SidebarNavProps {
@@ -93,16 +120,38 @@ export function SidebarNav({ shell, open, onClose }: SidebarNavProps) {
         {shell.sidebarCategories.map((category) => {
           const active = category.id === activeCategory;
           return (
-            <Link aria-current={active ? "page" : undefined} className={`sidebar-item ${active ? "is-active" : ""}`} href={`/category/${category.id}`} key={category.id} onClick={onClose}>
-              <ToolIcon icon={category.icon} size={19} weight={active ? "fill" : "regular"} />
+            <Link
+              aria-current={active ? "page" : undefined}
+              className={`sidebar-item ${active ? "is-active" : ""}`}
+              href={`/category/${category.id}`}
+              key={category.id}
+              onClick={onClose}
+            >
+              <ToolIcon
+                icon={category.icon}
+                size={19}
+                weight={active ? "fill" : "regular"}
+              />
               <span>{category.label}</span>
               <span className="sidebar-count">{category.count}</span>
             </Link>
           );
         })}
         <div className="sidebar-separator" />
-        <Suspense fallback={<SidebarPersonalLinksList activeView="all" onClose={onClose} toolCategoryBySlug={shell.toolCategoryBySlug} />}>
-          <SidebarPersonalLinks onClose={onClose} pathname={pathname} toolCategoryBySlug={shell.toolCategoryBySlug} />
+        <Suspense
+          fallback={
+            <SidebarPersonalLinksList
+              activeView="all"
+              onClose={onClose}
+              toolCategoryBySlug={shell.toolCategoryBySlug}
+            />
+          }
+        >
+          <SidebarPersonalLinks
+            onClose={onClose}
+            pathname={pathname}
+            toolCategoryBySlug={shell.toolCategoryBySlug}
+          />
         </Suspense>
       </nav>
       <div className="sidebar-footer">
@@ -112,11 +161,23 @@ export function SidebarNav({ shell, open, onClose }: SidebarNavProps) {
           href="/changelog"
           onClick={onClose}
         >
-          <Tag aria-hidden="true" size={17} weight={changelogActive ? "fill" : "regular"} />
+          <Tag
+            aria-hidden="true"
+            size={17}
+            weight={changelogActive ? "fill" : "regular"}
+          />
           <span>更新日志</span>
           <span className="sidebar-version-tag">v{shell.version}</span>
         </Link>
-        <button aria-label="收起导航菜单" className="sidebar-collapse" onClick={onClose} type="button"><CaretLeft aria-hidden="true" size={16} /><span>收起菜单</span></button>
+        <button
+          aria-label="收起导航菜单"
+          className="sidebar-collapse"
+          onClick={onClose}
+          type="button"
+        >
+          <CaretLeft aria-hidden="true" size={16} />
+          <span>收起菜单</span>
+        </button>
       </div>
     </aside>
   );

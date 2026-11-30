@@ -1,5 +1,5 @@
 // 强电「电工工具」分类共享域契约与纯函数校验/格式化原语。
-// 遵循 CONTEXT.md 受控词汇（强电、标称截面、参考载流量、施工估算、本地处理），
+// 遵循 GLOSSARY.md 受控词汇（强电、标称截面、参考载流量、施工估算、本地处理），
 // 保持纯 TS、零浏览器/DOM 依赖，供各板块求解器与组件复用。
 
 export type PhaseMode = "three" | "single";
@@ -90,7 +90,9 @@ export function formatElectricianNumber(value: number, digits = 2): string {
 }
 
 /** 根据分级告警集合归纳整体严重度（danger > warn > ok）。 */
-export function overallAlertSeverity(alerts: readonly ElectricianAlert[]): AlertLevel {
+export function overallAlertSeverity(
+  alerts: readonly ElectricianAlert[]
+): AlertLevel {
   if (alerts.some((alert) => alert.level === "danger")) return "danger";
   if (alerts.some((alert) => alert.level === "warn")) return "warn";
   return "ok";

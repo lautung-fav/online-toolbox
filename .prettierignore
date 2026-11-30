@@ -1,0 +1,16 @@
+.next/
+.open-next/
+.wrangler/
+out/
+dist/
+coverage/
+playwright-report/
+test-results/
+next-env.d.ts
+cloudflare-env.d.ts
+skills-lock.json
+package-lock.json
+.agents/
+.claude/skills/
+.workbuddy/
+.zcode/

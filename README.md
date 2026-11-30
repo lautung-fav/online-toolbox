@@ -6,19 +6,19 @@
 
 目录快照按 `https://www.toolbox365.cn/` 在 2026-08-09 的公开导航整理，本地在其 10 个分类外新增“电子工程”分类。目录规模与分类分布以 [`src/lib/tool-registry.test.ts`](./src/lib/tool-registry.test.ts) 的断言为准：
 
-| 分类 | 数量 |
-| --- | ---: |
-| 导航资源 | 6 |
-| PDF 工具 | 14 |
-| 图片 | 27 |
-| 音频/视频 | 12 |
-| 文本与开发 | 69 |
-| 中文语言 | 8 |
-| 生活与杂务 | 46 |
-| 财务与计算 | 34 |
-| CSS 生成器 | 6 |
-| 电子工程 | 17 |
-| 益智游戏 | 3 |
+| 分类       | 数量 |
+| ---------- | ---: |
+| 导航资源   |    6 |
+| PDF 工具   |   14 |
+| 图片       |   27 |
+| 音频/视频  |   12 |
+| 文本与开发 |   69 |
+| 中文语言   |    8 |
+| 生活与杂务 |   46 |
+| 财务与计算 |   34 |
+| CSS 生成器 |    6 |
+| 电子工程   |   17 |
+| 益智游戏   |    3 |
 
 所有入口都具备稳定路由、搜索、分类导航、元数据和隐私说明。工具定义集中在 [`src/data/tools.ts`](./src/data/tools.ts)，`coverage` 明确标识当前能力：
 
@@ -34,7 +34,7 @@
 
 ## 热门工具
 
-首页浏览视图按全站匿名使用量（最近 30 天）排序：访问某个工具页计一次使用事件，使用越多的工具排得越靠前。事件由同源 Pages Function `/api/stats/events` 写入 D1，首页挂载后请求带 1 小时边缘缓存的 `/api/stats/top`（并结合 `localStorage` 本地缓存静默更新）动态重排；未初始化或无数据时回退目录顺序。术语见 [`CONTEXT.md`](./CONTEXT.md)。
+首页浏览视图按全站匿名使用量（最近 30 天）排序：访问某个工具页计一次使用事件，使用越多的工具排得越靠前。事件由同源 Pages Function `/api/stats/events` 写入 D1，首页挂载后请求带 1 小时边缘缓存的 `/api/stats/top`（并结合 `localStorage` 本地缓存静默更新）动态重排；未初始化或无数据时回退目录顺序。术语见 [`GLOSSARY.md`](./GLOSSARY.md)。
 
 ## 本地开发
 
@@ -60,4 +60,4 @@ npm run build
 - **构建变量与 CI 凭据**：`NEXT_PUBLIC_SITE_URL` 在构建期内联，可在 GitHub **Repository Variables**（而非 Environment Variables，因为 `verify` 阶段先于 `deploy` 构建产物）配置 `NEXT_PUBLIC_SITE_URL` 为你的自定义域名（默认回退 `https://online-toolbox-bpc.pages.dev`）；GitHub Environment `Production` 中的 `CLOUDFLARE_API_TOKEN` 需具备 Cloudflare Pages、Workers KV Storage 与 D1 的 Edit 权限。
 - **架构决策**：详见 [`docs/adr/0005-cloudflare-pages-migration.md`](./docs/adr/0005-cloudflare-pages-migration.md)。
 
-工程规范和隐私边界见 [`AGENTS.md`](./AGENTS.md)，产品术语见 [`CONTEXT.md`](./CONTEXT.md)。
+工程规范和隐私边界见 [`AGENTS.md`](./AGENTS.md)，产品术语见 [`GLOSSARY.md`](./GLOSSARY.md)。

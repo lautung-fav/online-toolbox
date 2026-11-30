@@ -1,4 +1,4 @@
-// 访客本地状态模块（CONTEXT.md：收藏 / 最近使用）。
+// 访客本地状态模块（GLOSSARY.md：收藏 / 最近使用）。
 // 收拢存储键、数据清洗、最近使用上限、同页与跨标签页订阅同步，
 // 供首页、工具页动作与侧边栏计数通过同一接口访问；保持零目录依赖，
 // 避免全站外壳打包进完整的 242 项工具目录。
@@ -19,8 +19,14 @@ export interface StorageEventLike {
 }
 
 export interface StorageEventTargetLike {
-  addEventListener(type: "storage", listener: (event: StorageEventLike) => void): void;
-  removeEventListener(type: "storage", listener: (event: StorageEventLike) => void): void;
+  addEventListener(
+    type: "storage",
+    listener: (event: StorageEventLike) => void
+  ): void;
+  removeEventListener(
+    type: "storage",
+    listener: (event: StorageEventLike) => void
+  ): void;
 }
 
 export interface VisitorStoreOptions {
@@ -54,7 +60,11 @@ function normalizeIdList(raw: unknown, maxLength?: number): string[] {
   return normalized;
 }
 
-function readIdList(storage: StorageLike | null, key: string, maxLength?: number): string[] {
+function readIdList(
+  storage: StorageLike | null,
+  key: string,
+  maxLength?: number
+): string[] {
   if (!storage) return [];
   try {
     const raw = storage.getItem(key);
@@ -66,7 +76,11 @@ function readIdList(storage: StorageLike | null, key: string, maxLength?: number
   }
 }
 
-function writeIdList(storage: StorageLike | null, key: string, ids: readonly string[]): boolean {
+function writeIdList(
+  storage: StorageLike | null,
+  key: string,
+  ids: readonly string[]
+): boolean {
   if (!storage) return false;
   try {
     storage.setItem(key, JSON.stringify(ids));
@@ -93,9 +107,12 @@ function defaultEventTarget(): StorageEventTargetLike | null {
   return typeof window === "undefined" ? null : window;
 }
 
-export function createVisitorStore(options?: VisitorStoreOptions): VisitorStore {
+export function createVisitorStore(
+  options?: VisitorStoreOptions
+): VisitorStore {
   const hasExplicitStorage = options !== undefined && "storage" in options;
-  const hasExplicitEventTarget = options !== undefined && "eventTarget" in options;
+  const hasExplicitEventTarget =
+    options !== undefined && "eventTarget" in options;
 
   let cached: VisitorState | null = null;
   const listeners = new Set<() => void>();
@@ -105,13 +122,17 @@ export function createVisitorStore(options?: VisitorStoreOptions): VisitorStore 
     hasExplicitStorage ? (options?.storage ?? null) : defaultStorage();
 
   const resolveEventTarget = (): StorageEventTargetLike | null =>
-    hasExplicitEventTarget ? (options?.eventTarget ?? null) : defaultEventTarget();
+    hasExplicitEventTarget
+      ? (options?.eventTarget ?? null)
+      : defaultEventTarget();
 
   const readState = (): VisitorState => {
     const storage = resolveStorage();
     return Object.freeze({
       favoriteIds: Object.freeze(readIdList(storage, FAVORITES_STORAGE_KEY)),
-      recentIds: Object.freeze(readIdList(storage, RECENT_STORAGE_KEY, MAX_RECENT_TOOLS)),
+      recentIds: Object.freeze(
+        readIdList(storage, RECENT_STORAGE_KEY, MAX_RECENT_TOOLS)
+      ),
     });
   };
 
@@ -120,9 +141,18 @@ export function createVisitorStore(options?: VisitorStoreOptions): VisitorStore 
   };
 
   const onStorage = (event: StorageEventLike) => {
-    if (event.key !== null && event.key !== FAVORITES_STORAGE_KEY && event.key !== RECENT_STORAGE_KEY) return;
+    if (
+      event.key !== null &&
+      event.key !== FAVORITES_STORAGE_KEY &&
+      event.key !== RECENT_STORAGE_KEY
+    )
+      return;
     const next = readState();
-    if (cached && arraysEqual(cached.favoriteIds, next.favoriteIds) && arraysEqual(cached.recentIds, next.recentIds)) {
+    if (
+      cached &&
+      arraysEqual(cached.favoriteIds, next.favoriteIds) &&
+      arraysEqual(cached.recentIds, next.recentIds)
+    ) {
       return;
     }
     cached = next;
@@ -131,7 +161,8 @@ export function createVisitorStore(options?: VisitorStoreOptions): VisitorStore 
 
   const getSnapshot = (): VisitorState => {
     if (cached !== null) return cached;
-    if (!hasExplicitStorage && typeof window === "undefined") return EMPTY_STATE;
+    if (!hasExplicitStorage && typeof window === "undefined")
+      return EMPTY_STATE;
     cached = readState();
     return cached;
   };
@@ -160,9 +191,14 @@ export function createVisitorStore(options?: VisitorStoreOptions): VisitorStore 
     const current = getSnapshot();
     const exists = current.favoriteIds.includes(id);
     const nextFavoriteIds = Object.freeze(
-      exists ? current.favoriteIds.filter((item) => item !== id) : [...current.favoriteIds, id],
+      exists
+        ? current.favoriteIds.filter((item) => item !== id)
+        : [...current.favoriteIds, id]
     );
-    cached = Object.freeze({ favoriteIds: nextFavoriteIds, recentIds: current.recentIds });
+    cached = Object.freeze({
+      favoriteIds: nextFavoriteIds,
+      recentIds: current.recentIds,
+    });
     writeIdList(resolveStorage(), FAVORITES_STORAGE_KEY, nextFavoriteIds);
     notify();
     return !exists;
@@ -172,10 +208,16 @@ export function createVisitorStore(options?: VisitorStoreOptions): VisitorStore 
     if (!id) return;
     const current = getSnapshot();
     const nextRecentIds = Object.freeze(
-      [id, ...current.recentIds.filter((item) => item !== id)].slice(0, MAX_RECENT_TOOLS),
+      [id, ...current.recentIds.filter((item) => item !== id)].slice(
+        0,
+        MAX_RECENT_TOOLS
+      )
     );
     if (arraysEqual(current.recentIds, nextRecentIds)) return;
-    cached = Object.freeze({ favoriteIds: current.favoriteIds, recentIds: nextRecentIds });
+    cached = Object.freeze({
+      favoriteIds: current.favoriteIds,
+      recentIds: nextRecentIds,
+    });
     writeIdList(resolveStorage(), RECENT_STORAGE_KEY, nextRecentIds);
     notify();
   };
@@ -191,7 +233,10 @@ export function createVisitorStore(options?: VisitorStoreOptions): VisitorStore 
 
 export const visitorStore = createVisitorStore();
 
-export function resolveOrderedTools<T>(ids: readonly string[], byId: ReadonlyMap<string, T>): T[] {
+export function resolveOrderedTools<T>(
+  ids: readonly string[],
+  byId: ReadonlyMap<string, T>
+): T[] {
   const seen = new Set<string>();
   const resolved: T[] = [];
   for (const id of ids) {
@@ -205,7 +250,7 @@ export function resolveOrderedTools<T>(ids: readonly string[], byId: ReadonlyMap
 
 export function countValidIds(
   ids: readonly string[],
-  validLookup: Readonly<Record<string, unknown>>,
+  validLookup: Readonly<Record<string, unknown>>
 ): number {
   const seen = new Set<string>();
   let count = 0;
