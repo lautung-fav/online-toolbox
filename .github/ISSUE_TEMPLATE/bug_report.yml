@@ -1,0 +1,41 @@
+name: Bug 反馈
+description: 报告工具功能异常、页面报错或文档问题
+title: "fix: "
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈问题！请尽量提供准确的复现步骤，方便快速定位。
+  - type: textarea
+    id: description
+    attributes:
+      label: 问题描述
+      description: 清晰描述你遇到了什么问题，以及预期结果应该是什么。
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: 复现步骤
+      description: 列出可以稳定复现该问题的操作步骤（如访问的工具 slug、输入格式或操作顺序）。
+      placeholder: |
+        1. 打开工具 `/tools/...`
+        2. 执行某项操作...
+        3. 页面出现报错或结果异常...
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 运行环境
+      description: 浏览器版本、操作系统或部署环境（如 Chrome 135 / macOS / 本地开发）。
+    validations:
+      required: false
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息 / 截图
+      description: 错误提示截图、控制台报错或任何有助于排查的上下文（请勿包含敏感个人数据）。
+    validations:
+      required: false

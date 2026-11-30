@@ -1,0 +1,40 @@
+name: 新工具 / 功能建议
+description: 建议新增在线工具、完善现有工具能力或改进交互体验
+title: "feat: "
+labels: ["needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        注意：本项目坚持「无需登录、浏览器本地处理」边界，不接收需要账号系统或上传用户数据到后台的工具需求。
+  - type: textarea
+    id: summary
+    attributes:
+      label: 需求概述
+      description: 希望新增什么工具或改进什么功能？
+    validations:
+      required: true
+  - type: textarea
+    id: motivation
+    attributes:
+      label: 使用场景与价值
+      description: 该功能解决了什么高频问题？预期输入与输出是什么？
+    validations:
+      required: true
+  - type: dropdown
+    id: local-feasible
+    attributes:
+      label: 是否可纯浏览器本地处理？
+      options:
+        - 是（纯前端 JS / Web API / WASM 可实现）
+        - 不确定（需进一步评估）
+        - 否（强依赖后端服务）
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: 补充参考
+      description: 可附上规格说明、边界情况或参考标准。
+    validations:
+      required: false
