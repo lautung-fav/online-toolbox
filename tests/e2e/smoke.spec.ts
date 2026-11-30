@@ -94,4 +94,32 @@ test.describe("Online Toolbox Cloudflare preview smoke", () => {
     );
     expect(hasHorizontalOverflow).toBe(false);
   });
+
+  test("sidebar displays version link and navigates to /changelog on desktop and mobile", async ({ page }) => {
+    await page.goto("/");
+
+    const versionLink = page.locator("#sidebar-nav").getByRole("link", { name: /更新日志.*v0\.2\.0/ });
+    await expect(versionLink).toBeVisible();
+    await versionLink.click();
+
+    await expect(page).toHaveURL(/\/changelog$/);
+    await expect(page.getByRole("heading", { level: 1, name: "更新日志" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "v0.2.0" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "v0.1.0" })).toBeVisible();
+    await expect(versionLink).toHaveAttribute("aria-current", "page");
+
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    const menuButton = page.getByRole("button", { name: "打开导航菜单" });
+    await menuButton.click();
+    await expect(versionLink).toBeVisible();
+    await versionLink.click();
+
+    await expect(page).toHaveURL(/\/changelog$/);
+    await expect(menuButton).toHaveAttribute("aria-expanded", "false");
+    const hasHorizontalOverflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    );
+    expect(hasHorizontalOverflow).toBe(false);
+  });
 });

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { Suspense, useSyncExternalStore } from "react";
-import { CaretLeft, Clock, Star } from "@phosphor-icons/react";
+import { CaretLeft, Clock, Star, Tag } from "@phosphor-icons/react";
 import { activeCategoryFor, parseHomeViewParam, type HomeView } from "@/lib/shell-navigation";
 import type { ShellData } from "@/lib/shell-data";
 import { countValidIds, visitorStore } from "@/lib/visitor-state";
@@ -84,6 +84,7 @@ interface SidebarNavProps {
 export function SidebarNav({ shell, open, onClose }: SidebarNavProps) {
   const pathname = usePathname();
   const activeCategory = activeCategoryFor(pathname, shell.toolCategoryBySlug);
+  const changelogActive = pathname === "/changelog";
 
   return (
     <aside className={`sidebar ${open ? "is-open" : ""}`} id="sidebar-nav">
@@ -104,7 +105,19 @@ export function SidebarNav({ shell, open, onClose }: SidebarNavProps) {
           <SidebarPersonalLinks onClose={onClose} pathname={pathname} toolCategoryBySlug={shell.toolCategoryBySlug} />
         </Suspense>
       </nav>
-      <button aria-label="收起导航菜单" className="sidebar-collapse" onClick={onClose} type="button"><CaretLeft aria-hidden="true" size={16} /><span>收起菜单</span></button>
+      <div className="sidebar-footer">
+        <Link
+          aria-current={changelogActive ? "page" : undefined}
+          className={`sidebar-version ${changelogActive ? "is-active" : ""}`}
+          href="/changelog"
+          onClick={onClose}
+        >
+          <Tag aria-hidden="true" size={17} weight={changelogActive ? "fill" : "regular"} />
+          <span>更新日志</span>
+          <span className="sidebar-version-tag">v{shell.version}</span>
+        </Link>
+        <button aria-label="收起导航菜单" className="sidebar-collapse" onClick={onClose} type="button"><CaretLeft aria-hidden="true" size={16} /><span>收起菜单</span></button>
+      </div>
     </aside>
   );
 }
