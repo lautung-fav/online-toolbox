@@ -20,6 +20,7 @@ export const categories: readonly CategoryDefinition[] = [
   { id: "css", label: "CSS 生成器", description: "可视化生成常用 CSS 代码和效果", icon: "brackets", color: "#6657d9" },
   { id: "ee", label: "电子工程", description: "欧姆定律、分压反馈等电路计算工具，支持 SI 工程写法输入", icon: "circuitry", color: "#0891b2" },
   { id: "electrician", label: "电工工具", description: "低压强电配线、载流量、压降、保护开关与照明照度本地估算工具", icon: "lightning", color: "#16a34a" },
+  { id: "electrical", label: "电气工程", description: "0.4kV–10kV/35kV 建筑与工业供配电负荷、变压器、短路热稳定与防雷接地本地估算工具", icon: "plugs", color: "#0284c7" },
   { id: "puzzle", label: "益智游戏", description: "可在浏览器本地玩的训练和益智工具", icon: "all", color: "#e05a33" },
 ];
 

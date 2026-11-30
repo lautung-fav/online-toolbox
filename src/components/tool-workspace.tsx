@@ -27,6 +27,9 @@ import { TextTools } from "./tools/text-tools";
 const ElectricianTools = dynamic<{ toolId: string }>(
   () => import("./tools/electrician-tools").then((mod) => mod.ElectricianTools),
 );
+const ElectricalTools = dynamic<{ toolId: string }>(
+  () => import("./tools/electrical-tools").then((mod) => mod.ElectricalTools),
+);
 
 const EXECUTOR_GROUPS: Record<ActiveToolExecutorId, ComponentType<{ toolId: string }>> = {
   text: TextTools,
@@ -37,6 +40,7 @@ const EXECUTOR_GROUPS: Record<ActiveToolExecutorId, ComponentType<{ toolId: stri
   finance: FinanceTools,
   ee: EETools,
   electrician: ElectricianTools,
+  electrical: ElectricalTools,
   "expanded-text": ExpandedTextTools,
   "expanded-image-pdf": ExpandedImagePdfTools,
   "expanded-media-chinese": ExpandedMediaChineseTools,

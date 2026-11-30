@@ -18,6 +18,8 @@ export type IconKey =
   | "calendar"
   | "circuitry"
   | "lightning"
+  | "plugs"
+  | "buildings"
   | "arrow-left"
   | "arrow-right"
   | "shield";

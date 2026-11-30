@@ -76,6 +76,24 @@ export const EXECUTOR_MANIFEST = [
     ],
   },
   {
+    id: "electrical",
+    coverage: "full",
+    slugs: [
+      "power-load-classification",
+      "binomial-demand-load",
+      "transformer-sizing-loss",
+      "short-circuit-current",
+      "lv-earth-fault-loop",
+      "thermal-stability-sizing",
+      "ups-eps-sizing",
+      "battery-backup-sizing",
+      "diesel-generator-sizing",
+      "lightning-rolling-sphere",
+      "grounding-resistance",
+      "harmonic-reactor-filter",
+    ],
+  },
+  {
     id: "expanded-text",
     coverage: "partial",
     slugs: [
